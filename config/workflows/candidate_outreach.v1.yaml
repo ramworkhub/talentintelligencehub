@@ -1,0 +1,58 @@
+key: candidate_outreach
+version: 1
+description: "Conversation monitor: wait for a candidate reply, classify intent, schedule if interested"
+start: await_reply
+nodes:
+  await_reply:
+    type: signal
+    signal: candidate_reply
+    timeout_minutes: 4320
+    on_signal: classify
+    on_timeout: end_no_response
+
+  classify:
+    type: agent
+    agent: response_classifier
+    next: route_intent
+
+  route_intent:
+    type: router
+    routes:
+      - when:
+          path: steps.classify.intent
+          op: eq
+          value: interested
+        next: schedule
+      - when:
+          path: steps.classify.intent
+          op: eq
+          value: negotiating
+        next: schedule
+    default: end_declined
+
+  schedule:
+    type: agent
+    agent: interview_scheduling
+    next: gate_confirm
+
+  gate_confirm:
+    type: gate
+    approval:
+      kind: interview_confirm
+      role: recruiter
+      sla_hours: 12
+      title: "Confirm the proposed interview slot"
+    on_approve: end_scheduled
+    on_reject: end_declined
+
+  end_scheduled:
+    type: end
+    outcome: completed
+
+  end_declined:
+    type: end
+    outcome: cancelled
+
+  end_no_response:
+    type: end
+    outcome: expired

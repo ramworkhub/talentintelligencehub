@@ -1,0 +1,95 @@
+key: requisition_pipeline
+version: 1
+description: "Requirement approved -> JD -> sourcing -> per-candidate screening -> shortlist -> outreach"
+start: intake
+nodes:
+  intake:
+    type: agent
+    agent: requirement_intake
+    next: jd
+
+  jd:
+    type: agent
+    agent: jd_intelligence
+    next: gate_jd
+
+  gate_jd:
+    type: gate
+    approval:
+      kind: jd_approval
+      role: hiring_manager
+      sla_hours: 24
+      title: "Approve job description and screening criteria"
+    on_approve: source
+    on_reject: intake
+
+  source:
+    type: agent
+    agent: sourcing
+    next: fanout_candidates
+
+  fanout_candidates:
+    type: fanout
+    over: effect_results.source_candidate
+    child_definition: candidate_screening
+    child_key: application_id
+    next: join_candidates
+
+  join_candidates:
+    type: join
+    timeout_minutes: 30
+    on_complete: shortlist
+    on_timeout: shortlist
+
+  shortlist:
+    type: agent
+    agent: shortlist
+    next: gate_shortlist
+
+  gate_shortlist:
+    type: gate
+    approval:
+      kind: shortlist_approval
+      role: recruiter
+      sla_hours: 48
+      title: "Review AI shortlist and approve candidates to contact"
+      require_selection: true
+    on_approve: outreach_draft
+    on_reject: end_cancelled
+
+  outreach_draft:
+    type: agent
+    agent: candidate_engagement
+    next: gate_outreach
+
+  gate_outreach:
+    type: gate
+    approval:
+      kind: outreach_approval
+      role: recruiter
+      sla_hours: 24
+      title: "Approve candidate outreach messages"
+      skip_when_flag: agents.auto_outreach
+    on_approve: outreach_send
+    on_reject: end_cancelled
+
+  outreach_send:
+    type: agent
+    agent: candidate_engagement
+    next: launch_outreach
+
+  launch_outreach:
+    type: fanout
+    over: approved_application_ids
+    child_definition: candidate_outreach
+    child_key: application_id
+    wait: false
+    next: end
+
+  end:
+    type: end
+    outcome: completed
+
+  end_cancelled:
+    type: end
+    outcome: cancelled

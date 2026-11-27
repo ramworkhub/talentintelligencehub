@@ -1,0 +1,162 @@
+import { useState } from "react";
+import { Navigate } from "react-router-dom";
+import { useAuth } from "../lib/auth";
+import { Spinner } from "../components/ui";
+
+const DEMO_PASSWORD = "Passw0rd!demo";
+const DEMO_USERS = [
+  { email: "recruiter@acme.example", label: "Recruiter" },
+  { email: "manager@acme.example", label: "Hiring manager" },
+  { email: "lead@acme.example", label: "TA lead" },
+  { email: "admin@acme.example", label: "Admin" },
+];
+
+export function Login() {
+  const { user, login } = useAuth();
+  const [email, setEmail] = useState("recruiter@acme.example");
+  const [password, setPassword] = useState(DEMO_PASSWORD);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (user) return <Navigate to="/" replace />;
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await login(email.trim(), password);
+      location.assign("/");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Login failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="login-wrap">
+      <div className="login-left">
+        <div>
+          <div className="row" style={{ gap: 10 }}>
+            <div className="brand-mark">HA</div>
+            <div>
+              <div className="brand-name">Hiring Agents</div>
+              <div className="brand-sub">Agentic talent acquisition</div>
+            </div>
+          </div>
+
+          <h1 className="hero-h" style={{ marginTop: 48 }}>
+            One requirement in.
+            <br />
+            A governed hiring pipeline out.
+          </h1>
+          <p className="hero-p">
+            Specialised agents source, parse, match and screen — while every decision that carries
+            legal or financial weight waits for a human. Durable workflow state, evidence-based
+            scoring, and a complete audit trail. Integrations run in simulation until you switch
+            them on.
+          </p>
+
+          <div className="hero-grid">
+            <div className="hero-cell">
+              <div className="small muted-2">Orchestration</div>
+              <div style={{ fontWeight: 600, marginTop: 2 }}>Durable, replayable runs</div>
+              <div className="tiny muted-2" style={{ marginTop: 4 }}>
+                Idempotent steps · retries · budget caps
+              </div>
+            </div>
+            <div className="hero-cell">
+              <div className="small muted-2">Authority</div>
+              <div style={{ fontWeight: 600, marginTop: 2 }}>Human gates in code</div>
+              <div className="tiny muted-2" style={{ marginTop: 4 }}>
+                Role-bound approvals · SLA escalation
+              </div>
+            </div>
+            <div className="hero-cell">
+              <div className="small muted-2">Sourcing</div>
+              <div style={{ fontWeight: 600, marginTop: 2 }}>5 connectors, simulated</div>
+              <div className="tiny muted-2" style={{ marginTop: 4 }}>
+                Swap to live via config, not code
+              </div>
+            </div>
+            <div className="hero-cell">
+              <div className="small muted-2">Matching</div>
+              <div style={{ fontWeight: 600, marginTop: 2 }}>Evidence, not prediction</div>
+              <div className="tiny muted-2" style={{ marginTop: 4 }}>
+                Per-criterion citations · no protected attributes
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="tiny muted-2">
+          Simulated environment · seeded synthetic candidates · no real personal data
+        </div>
+      </div>
+
+      <div className="login-right">
+        <form className="login-card" onSubmit={submit}>
+          <div>
+            <h2 className="login-title">Sign in</h2>
+            <p className="small muted" style={{ marginTop: 6 }}>
+              Use a demo role to see the same pipeline through different permissions.
+            </p>
+          </div>
+
+          <div className="field">
+            <label htmlFor="email">Work email</label>
+            <input
+              id="email"
+              className="input"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              autoComplete="username"
+              required
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="password">Password</label>
+            <input
+              id="password"
+              className="input"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </div>
+
+          {error && <div className="badge bad" style={{ padding: "8px 10px" }}>{error}</div>}
+
+          <button className="btn primary block" disabled={busy}>
+            {busy ? <Spinner /> : null}
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+
+          <div className="col" style={{ gap: 6, marginTop: 4 }}>
+            <div className="tiny muted-2">Demo accounts · password {DEMO_PASSWORD}</div>
+            <div className="demo-creds">
+              {DEMO_USERS.map((demo) => (
+                <button
+                  type="button"
+                  key={demo.email}
+                  className="demo-chip"
+                  onClick={() => {
+                    setEmail(demo.email);
+                    setPassword(DEMO_PASSWORD);
+                  }}
+                >
+                  {demo.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

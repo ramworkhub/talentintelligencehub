@@ -1,0 +1,164 @@
+# Hiring Agents — agentic talent acquisition
+
+An AI recruitment operating system: one requirement entered in the web app starts a governed,
+multi-agent pipeline that sources, parses, matches, screens, contacts, schedules and closes a hire —
+with humans approving every decision that carries legal, financial or reputational weight.
+
+**Status:** working vertical slice. 36 tests green. All external integrations run in simulation, so
+the whole product is demoable offline with no portal contracts, credentials or real candidate data.
+
+```
+Requirement ──► intake ──► JD ──[HM gate]──► sourcing ──► per-candidate screening
+                                                              │
+                        offer ◄──[TA gate]── interviewed ◄────┴──► shortlist ──[recruiter gate]──► outreach
+```
+
+---
+
+## 1. Quick start (Windows, bash / git-bash)
+
+```bash
+cd F:/workspace01/hiring_agents
+
+# 1. Python env (already created in this workspace)
+python3 -m venv .venv
+.venv/Scripts/python.exe -m pip install -e "backend[dev]"
+
+# 2. Database + demo tenant (SQLite, no server needed)
+cd backend && PYTHONPATH=src ../.venv/Scripts/python.exe -m hiring.cli reset
+
+# 3. Optional: run the full scenario headless (requirement → offer) and print the summary
+PYTHONPATH=src ../.venv/Scripts/python.exe -m hiring.cli simulate
+
+# 4. API + scheduler (http://localhost:8010, docs at /docs)
+PYTHONPATH=src ../.venv/Scripts/python.exe -m hiring.cli serve
+
+# 5. Web app (second terminal)
+cd ../frontend && npm install && npm run dev     # http://localhost:5173
+```
+
+### Demo accounts — password `Passw0rd!demo`
+
+| Account | Roles | What they can do |
+|---|---|---|
+| `recruiter@acme.example` | recruiter | create/launch requisitions, decide shortlist & outreach gates |
+| `manager@acme.example` | hiring manager | approve JD and offers |
+| `lead@acme.example` | TA lead | offers, budget overrides, analytics |
+| `admin@acme.example` | platform admin | tenant feature flags, all gates |
+| `auditor@acme.example` | auditor | read-only audit trail |
+
+Two tenants are seeded (`acme`, `globex`) to prove tenant isolation.
+
+---
+
+## 2. What is real and what is simulated
+
+| Capability | In this build | Going live |
+|---|---|---|
+| Job boards (Naukri, LinkedIn, Indeed, referrals, internal pool) | `SimulatedSourceAdapter` over a seeded 160-profile corpus, with cross-channel duplicates | `SOURCING__NAUKRI__MODE=live` + partner credentials; same port, same contract tests |
+| Email / WhatsApp | `SimulatedMessaging` with delivery receipts and idempotent provider ids | SMTP / Twilio adapters behind `MessagingPort` |
+| Calendar | Simulated mutual-availability search + event creation | Google/Microsoft OAuth adapter behind `CalendarPort` |
+| LLM | `FakeLLM` — deterministic, free, offline | `llm.mode=openai` + `OPENAI_API_KEY` |
+| Resume parsing | Deterministic extractor over text (65 skills taxonomy, experience, education, notice) | OCR/PDF text extraction behind `ResumeTextExtractor` |
+| Everything else (orchestration, policy, approvals, audit, analytics) | Fully implemented | — |
+
+Live adapters **fail closed**: selecting `live` without credentials raises a configuration error, it
+never silently falls back to scraping.
+
+---
+
+## 3. What makes the orchestration different
+
+The engine, not the model, owns state. See `docs/orchestration.md` for the full contract.
+
+- **Durable runs** — every transition is a row; kill the process and it resumes.
+- **Idempotent steps** — keyed `(run, epoch, node, attempt)`; retries never duplicate side effects.
+  Rejections bump the epoch so a re-drafted JD chain re-executes cleanly.
+- **Append-only events** — monotonic sequence per run, replayable into context.
+- **Approval gates as data** — role, SLA, escalation, payload hash; a stale payload cannot be approved.
+- **Policy at the tool boundary** — an `assisted` agent physically cannot call `email.send` without a
+  recorded approval, even if it decides to.
+- **Budget governor** — tokens/cost/wall clock per run; breach pauses the run, it does not corrupt it.
+- **Compensation & failure classes** — transient vs validation vs policy vs configuration, retried
+  only when retryable, with exponential backoff and a bounded attempt count.
+- **Deterministic simulation** — seeded RNG, injectable latency/failure, clock you can freeze.
+
+---
+
+## 4. Configuration and feature flags
+
+Resolution order: `config/app.yaml` → `APP__*` env → `.env` (dev) → per-tenant runtime override.
+
+```yaml
+# config/app.yaml
+sourcing:
+  connectors:
+    naukri: { display_name: Naukri, mode: simulated, enabled: true, cost_per_profile: 0.35 }
+llm:
+  mode: fake
+matching:
+  weights: { must_have_skills: 0.35, relevant_experience: 0.20, domain: 0.15,
+             responsibilities: 0.15, location: 0.10, notice_period: 0.05 }
+```
+
+```bash
+# Flags: config file -> env -> per-tenant override (admin UI / API)
+FEATURE__AGENTS__AUTO_OUTREACH=true
+SOURCING__NAUKRI__MODE=live
+```
+
+Workflow topology is data, not code: `config/workflows/*.yaml`. Agent authority is data too:
+`config/agents.yaml`. Adding a stage or an agent does not touch the engine.
+
+---
+
+## 5. Tests
+
+```bash
+cd backend
+../.venv/Scripts/python.exe -m pytest -q          # 36 tests
+../.venv/Scripts/python.exe -m pytest -q --cov=src/hiring
+```
+
+Coverage by intent:
+
+| File | Proves |
+|---|---|
+| `tests/test_engine.py` | gate blocking, rejection re-entry, retry/backoff, budget pause, signal timeout, monotonic event log, duplicate-launch protection |
+| `tests/test_agents.py` | parsing, evidence scoring, protected-attribute exclusion, screening knockouts, dedupe, engagement copy |
+| `tests/test_contracts.py` | every simulated connector satisfies the port; live adapters fail closed; messaging idempotency |
+| `tests/test_api.py` | auth, RBAC denial, problem+json, requisition launch, approval selection validation, flags admin-only |
+| `tests/test_e2e.py` | requirement → offer over the public services; no duplicate sends; audit trail; idempotent drain |
+
+---
+
+## 6. Repository map
+
+```
+backend/src/hiring/
+  core/            config, flags, clock, ids, security, logging, typed errors
+  domain/          SQLAlchemy models (23 tables), enums, state-transition table
+  orchestration/   definitions, engine, scheduler, policies, runtime (agent context)
+  agents/          intake, JD, sourcing, parsing, matching, screening, shortlist,
+                   engagement, response classifier, scheduling, offer  + skill taxonomy
+  integrations/    ports, simulated adapters (corpus, transport, calendar), live stubs, LLM
+  services/        auth, requisitions, candidates, approvals, workflows/analytics,
+                   connectors, offers, serializers, audit
+  api/             FastAPI app, deps (JWT + RBAC), problem+json, routes
+  simulation.py    deterministic requirement→offer scenario (also used by e2e tests)
+config/            app.yaml, features.yaml, agents.yaml, workflows/*.yaml
+frontend/src/      React 19 + Vite SPA: dashboard, requisitions, kanban, HITL inbox,
+                   candidate drawer with evidence, run explorer, sourcing, admin
+docs/              architecture, orchestration contract, ADRs, plan
+```
+
+## 7. Known gaps (deliberately deferred)
+
+- Alembic migration chain: schema is created by `hiring init-db` in dev/test; migrations land with
+  the Postgres deployment (Phase 5). Do not run `create_all` against a shared database.
+- PDF/OCR extraction, SMTP/Twilio delivery, Google/Microsoft calendar OAuth.
+- Interview scorecards UI and preboarding workflow.
+- Bias monitoring reports and DPDP data-subject (export/erase) endpoints.
+- Postgres row-level security, Redis rate limiting, OTel tracing, K8s manifests.
+
+`PLAN.md` phases, acceptance criteria and the risk register are the source of truth for sequencing.

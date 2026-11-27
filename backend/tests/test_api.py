@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+import hiring.main as main_module
+from hiring.container import Container
+from hiring.seed import DEMO_PASSWORD
+
+
+@pytest.fixture()
+def client(container: Container, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(main_module, "get_container", lambda: container)
+    app = main_module.create_app()
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def _login(client: TestClient, email: str = "recruiter@acme.example") -> dict[str, str]:
+    response = client.post(
+        "/api/v1/auth/login", json={"email": email, "password": DEMO_PASSWORD}
+    )
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['token']}"}
+
+
+def test_health_and_readiness(client: TestClient) -> None:
+    assert client.get("/healthz").json()["status"] == "ok"
+    assert client.get("/readyz").json()["status"] == "ready"
+
+
+def test_login_returns_token_and_permissions(client: TestClient) -> None:
+    headers = _login(client)
+    me = client.get("/api/v1/auth/me", headers=headers).json()
+    assert me["email"] == "recruiter@acme.example"
+    assert "requisition:launch" in me["permissions"]
+
+
+def test_login_rejects_bad_password(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/auth/login", json={"email": "recruiter@acme.example", "password": "wrong"}
+    )
+    assert response.status_code == 401
+    assert response.headers["content-type"].startswith("application/problem+json")
+
+
+def test_requisition_flow_through_http(client: TestClient) -> None:
+    headers = _login(client)
+    created = client.post(
+        "/api/v1/requisitions",
+        headers=headers,
+        json={
+            "title": "Python Backend Engineer",
+            "description": "Must have Python, FastAPI, PostgreSQL and AWS. 4-7 years.",
+            "location": "Pune",
+            "min_experience": 4,
+            "max_experience": 7,
+            "positions": 2,
+        },
+    )
+    assert created.status_code == 201, created.text
+    req_id = created.json()["id"]
+
+    listing = client.get("/api/v1/requisitions", headers=headers).json()
+    assert listing["total"] >= 3
+
+    launched = client.post(f"/api/v1/requisitions/{req_id}/launch", headers=headers)
+    assert launched.status_code == 200, launched.text
+    assert launched.json()["status"] == "waiting_approval"
+
+    approvals = client.get("/api/v1/approvals", headers=headers).json()["items"]
+    jd = next(a for a in approvals if a["kind"] == "jd_approval" and a["entity_id"] == req_id)
+    assert jd["can_decide"] is False  # recruiter cannot approve a JD gate
+
+    manager_headers = _login(client, "manager@acme.example")
+    decided = client.post(
+        f"/api/v1/approvals/{jd['id']}/decide",
+        headers=manager_headers,
+        json={"approved": True, "note": "looks good"},
+    )
+    assert decided.status_code == 200, decided.text
+
+    detail = client.get(f"/api/v1/requisitions/{req_id}", headers=headers).json()
+    assert detail["requisition"]["status"] in ("sourcing", "shortlisting")
+    assert detail["run"]["definition_key"] == "requisition_pipeline"
+
+
+def test_shortlist_requires_selection(client: TestClient, container: Container) -> None:
+    from hiring.services.approvals import ApprovalService
+    from hiring.services.requisitions import RequisitionService
+    from tests.conftest import principal
+
+    container.settings.sourcing.default_limit = 8
+    service = RequisitionService(container.db, container.orchestrator, container.settings)
+    service.launch(principal("recruiter"), "req_java_bfsi")
+    approvals = ApprovalService(container.db, container.orchestrator)
+    jd = [a for a in approvals.list(principal("hiring_manager"))["items"] if a["kind"] == "jd_approval"][0]
+    approvals.decide(principal("hiring_manager"), jd["id"], approved=True)
+    for _ in range(6):
+        from hiring.simulation import drain
+
+        drain(container, "org_acme", auto_approve=False, max_rounds=2)
+
+    headers = _login(client)
+    shortlist = [a for a in client.get("/api/v1/approvals", headers=headers).json()["items"]
+                 if a["kind"] == "shortlist_approval"]
+    if shortlist:
+        response = client.post(
+            f"/api/v1/approvals/{shortlist[0]['id']}/decide",
+            headers=headers,
+            json={"approved": True, "decision": {"selected": []}},
+        )
+        assert response.status_code == 422
+
+
+def test_analytics_summary(client: TestClient) -> None:
+    headers = _login(client, "lead@acme.example")
+    data = client.get("/api/v1/analytics/summary", headers=headers).json()
+    assert "funnel" in data and "agents" in data
+    assert data["pending_approvals"] >= 0
+
+
+def test_flags_are_admin_only(client: TestClient) -> None:
+    recruiter = _login(client)
+    response = client.patch(
+        "/api/v1/admin/flags/agents.auto_outreach", headers=recruiter, json={"enabled": True}
+    )
+    assert response.status_code == 403
+    admin = _login(client, "admin@acme.example")
+    ok = client.patch(
+        "/api/v1/admin/flags/agents.auto_outreach", headers=admin, json={"enabled": True}
+    )
+    assert ok.status_code == 200 and ok.json()["enabled"] is True
+
+
+def test_meta_exposes_workflows_and_agents(client: TestClient) -> None:
+    headers = _login(client)
+    meta = client.get("/api/v1/meta", headers=headers).json()
+    keys = {workflow["key"] for workflow in meta["workflows"]}
+    assert {"requisition_pipeline", "candidate_screening", "candidate_outreach", "offer_pipeline"} <= keys
+    agent_keys = {agent["key"] for agent in meta["agents"]}
+    assert {"sourcing", "matching", "response_classifier"} <= agent_keys

@@ -1,0 +1,49 @@
+[project]
+name = "hiring-agents"
+version = "0.1.0"
+description = "Agentic talent acquisition platform"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.121",
+  "uvicorn>=0.38",
+  "sqlalchemy>=2.0.44",
+  "pydantic>=2.12",
+  "pydantic-settings>=2.11",
+  "alembic>=1.16",
+  "pyjwt>=2.10",
+  "python-multipart>=0.0.20",
+  "pyyaml>=6.0",
+  "httpx>=0.28",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.4", "pytest-cov>=6.0", "ruff>=0.13", "mypy>=1.18"]
+
+[project.scripts]
+hiring = "hiring.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true
+exclude = ["tests"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,27 @@
+key: offer_pipeline
+version: 1
+description: "Offer draft -> compensation approval -> release (never autonomous)"
+start: draft
+nodes:
+  draft:
+    type: agent
+    agent: offer_management
+    next: gate_comp
+
+  gate_comp:
+    type: gate
+    approval:
+      kind: offer_approval
+      role: ta_lead
+      sla_hours: 48
+      title: "Approve compensation and release offer"
+    on_approve: end_released
+    on_reject: end_declined
+
+  end_released:
+    type: end
+    outcome: completed
+
+  end_declined:
+    type: end
+    outcome: cancelled

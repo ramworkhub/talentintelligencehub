@@ -1,0 +1,23 @@
+key: candidate_screening
+version: 1
+description: "Per-candidate: parse resume -> evidence-based match -> screening flags"
+start: parse
+nodes:
+  parse:
+    type: agent
+    agent: resume_parsing
+    next: match
+
+  match:
+    type: agent
+    agent: matching
+    next: screen
+
+  screen:
+    type: agent
+    agent: screening
+    next: end
+
+  end:
+    type: end
+    outcome: completed

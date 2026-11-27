@@ -1,0 +1,105 @@
+# Agent registry configuration: what each agent may do without a human.
+# Enforced by PolicyEngine at the tool boundary (see docs/orchestration.md G7).
+# autonomy: assisted (recommend only) | controlled (execute approved workflow) | autonomous (routine ops)
+agents:
+  requirement_intake:
+    label: "Requirement Intake"
+    autonomy: controlled
+    tools: [db.write_requisition, kb.search]
+    flag: null
+    max_tokens: 4000
+  jd_intelligence:
+    label: "JD Intelligence"
+    autonomy: assisted
+    tools: [llm.complete, kb.search]
+    flag: agents.llm_enrichment
+    max_tokens: 6000
+  sourcing:
+    label: "Sourcing"
+    autonomy: controlled
+    tools: [source.search, db.upsert_candidate]
+    flag: null
+    max_tokens: 3000
+  resume_parsing:
+    label: "Resume Parsing"
+    autonomy: autonomous
+    tools: [llm.extract, storage.read]
+    flag: null
+    max_tokens: 6000
+  matching:
+    label: "Matching"
+    autonomy: autonomous
+    tools: [vector.search, db.write_match]
+    flag: null
+    max_tokens: 4000
+  screening:
+    label: "Screening"
+    autonomy: controlled
+    tools: [llm.classify, db.write_application]
+    flag: null
+    max_tokens: 4000
+  candidate_engagement:
+    label: "Candidate Engagement"
+    autonomy: assisted          # outbound messages need approval until flag agents.auto_outreach
+    tools: [email.send, whatsapp.send, db.write_communication]
+    flag: agents.auto_outreach
+    max_tokens: 3000
+  followup:
+    label: "Follow-up"
+    autonomy: assisted
+    tools: [email.send, db.write_communication]
+    flag: agents.autonomous_followups
+    max_tokens: 2000
+  interview_scheduling:
+    label: "Interview Scheduling"
+    autonomy: controlled
+    tools: [calendar.find_slots, calendar.create_event, email.send]
+    flag: agents.auto_schedule
+    max_tokens: 3000
+  response_classifier:
+    label: "Response Classification"
+    autonomy: autonomous
+    tools: [llm.classify]
+    flag: agents.llm_enrichment
+    max_tokens: 2000
+  interview_intelligence:
+    label: "Interview Intelligence"
+    autonomy: assisted
+    tools: [llm.summarize, db.write_feedback]
+    flag: null
+    max_tokens: 4000
+  offer_management:
+    label: "Offer Management"
+    autonomy: assisted         # never releases an offer
+    tools: [llm.draft, storage.write]
+    flag: agents.auto_offer_draft
+    max_tokens: 5000
+  preboarding:
+    label: "Preboarding"
+    autonomy: controlled
+    tools: [email.send, db.write_onboarding]
+    flag: null
+    max_tokens: 2000
+  analytics:
+    label: "Recruitment Analytics"
+    autonomy: autonomous
+    tools: [db.read_analytics]
+    flag: null
+    max_tokens: 2000
+  compliance:
+    label: "Compliance & Audit"
+    autonomy: autonomous
+    tools: [db.read_audit, policy.evaluate]
+    flag: null
+    max_tokens: 2000
+
+# Decision authority matrix (docs/architecture.md §5). A tool listed here always needs a human
+# approval row, regardless of autonomy mode.
+requires_human_approval:
+  - candidate.shortlist
+  - candidate.reject
+  - offer.release
+  - offer.compensation_change
+  - candidate.merge_identity
+  - interview.panel_change
+  - hiring.decision

@@ -1,0 +1,57 @@
+# Feature flags. Every risky/incomplete capability is declared here, default OFF.
+# Env override: FEATURE__SOURCING__NAUKRI_ENABLED=false  (dots in key -> "__")
+# Runtime override: PATCH /api/v1/admin/flags/{key} (per tenant, persisted).
+# `expires` is mandatory for temporary flags; CI fails a flag older than 90 days.
+flags:
+  sourcing.naukri:
+    enabled: true
+    owner: "ta-platform"
+    description: "Naukri connector (simulated until partner credentials exist)"
+  sourcing.linkedin:
+    enabled: true
+    owner: "ta-platform"
+    description: "LinkedIn Talent connector (simulated)"
+  sourcing.indeed:
+    enabled: true
+    owner: "ta-platform"
+    description: "Indeed connector (simulated)"
+  sourcing.referrals:
+    enabled: true
+    owner: "ta-platform"
+    description: "Employee referral intake"
+  sourcing.iterative_broadening:
+    enabled: true
+    owner: "ai-core"
+    description: "Auto-broaden Boolean search when pool < target"
+  agents.llm_enrichment:
+    enabled: false
+    owner: "ai-core"
+    description: "Use LLM for JD phrasing / response classification (fake provider in dev)"
+  agents.auto_outreach:
+    enabled: false
+    owner: "ta-lead"
+    description: "Send candidate outreach without per-message approval"
+  agents.auto_schedule:
+    enabled: true
+    owner: "ta-lead"
+    description: "Book interviews in mutually free slots using approved policy"
+  agents.auto_offer_draft:
+    enabled: true
+    owner: "ta-lead"
+    description: "Generate offer draft for human approval"
+  agents.autonomous_followups:
+    enabled: false
+    owner: "ta-lead"
+    description: "Send scheduled follow-ups without review"
+  privacy.erasure_requests:
+    enabled: false
+    owner: "compliance"
+    description: "DPDP erasure workflow (Phase 5)"
+  ui.executive_analytics:
+    enabled: true
+    owner: "product"
+    description: "Leadership analytics screens"
+  sim.fault_injection:
+    enabled: false
+    owner: "qa"
+    description: "Inject adapter failures/latency in simulated runs"

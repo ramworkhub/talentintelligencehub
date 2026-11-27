@@ -1,0 +1,111 @@
+# Layered application configuration. Resolution: this file -> APP__* env vars -> .env (dev only).
+app:
+  name: "Hiring Agents"
+  env: "dev"                 # dev | test | staging | prod
+  debug: true
+  api_prefix: "/api/v1"
+  base_url: "http://localhost:8010"
+  cors_origins: ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+database:
+  url: "sqlite:///./var/hiring.db"
+  echo: false
+  pool_size: 5
+
+security:
+  jwt_secret: "dev-only-change-me-please-32-bytes-min"
+  jwt_algorithm: "HS256"
+  access_token_minutes: 480
+  field_key: "dev-field-key-change-me-32-bytes-min"
+  allowed_origins: []
+
+tenancy:
+  mode: "shared"              # shared | schema
+  default_org_slug: "acme"
+
+simulation:
+  enabled: true
+  seed: 42
+  latency_ms: [20, 120]
+  failure_rate: 0.0
+  clock_mode: "real"          # real | frozen | accelerated
+  frozen_at: null
+  speed: 1.0
+
+sourcing:
+  default_limit: 40
+  max_per_connector: 30
+  dedupe_threshold: 0.92
+  connectors:
+    internal:
+      display_name: "Internal ATS / Talent Pool"
+      mode: "simulated"
+      enabled: true
+      cost_per_profile: 0.0
+      quota_per_day: 100000
+    naukri:
+      display_name: "Naukri"
+      mode: "simulated"
+      enabled: true
+      cost_per_profile: 0.35
+      quota_per_day: 500
+    linkedin:
+      display_name: "LinkedIn Talent"
+      mode: "simulated"
+      enabled: true
+      cost_per_profile: 1.10
+      quota_per_day: 200
+    indeed:
+      display_name: "Indeed"
+      mode: "simulated"
+      enabled: true
+      cost_per_profile: 0.15
+      quota_per_day: 800
+    referrals:
+      display_name: "Employee Referrals"
+      mode: "simulated"
+      enabled: true
+      cost_per_profile: 0.0
+      quota_per_day: 1000
+
+messaging:
+  email:
+    mode: "simulated"          # simulated | smtp
+    from_address: "talent@acme.example"
+    daily_cap: 400
+  whatsapp:
+    mode: "simulated"
+    daily_cap: 200
+
+llm:
+  mode: "fake"                 # fake | openai
+  model: "gpt-4.1-mini"
+  temperature: 0.2
+  max_tokens: 1200
+  budget_usd_per_run: 0.75
+  budget_tokens_per_run: 60000
+  cache: true
+
+scheduler:
+  enabled: true
+  threads: 2
+  tick_seconds: 2.0
+  batch_size: 10
+  lock_seconds: 60
+  max_attempts: 3
+  backoff_base_seconds: 2
+
+matching:
+  weights:
+    must_have_skills: 0.35
+    relevant_experience: 0.20
+    domain: 0.15
+    responsibilities: 0.15
+    location: 0.10
+    notice_period: 0.05
+  min_score_to_recommend: 55
+  max_shortlist: 12
+
+privacy:
+  candidate_retention_days: 365
+  require_consent_for_outreach: true
