@@ -128,7 +128,7 @@ class ApprovalService:
             elif kind == "shortlist_approval":
                 req.status = RequisitionStatus.OUTREACH
             elif kind == "offer_approval":
-                req.status = RequisitionStatus.CLOSED
+                req.status = RequisitionStatus.OUTREACH
 
     def _enrich(self, session: Any, principal: Principal, approval: Approval) -> dict[str, Any]:
         data = approval_out(approval)

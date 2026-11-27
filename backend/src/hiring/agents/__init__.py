@@ -5,9 +5,11 @@ from __future__ import annotations
 from hiring.agents import (  # noqa: F401
     engagement,
     intake,
+    interview_intelligence,
     jd,
     matching,
     parsing,
+    preboarding,
     response,
     scheduling,
     screening,

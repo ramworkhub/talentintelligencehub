@@ -4,7 +4,7 @@ An AI recruitment operating system: one requirement entered in the web app start
 multi-agent pipeline that sources, parses, matches, screens, contacts, schedules and closes a hire —
 with humans approving every decision that carries legal, financial or reputational weight.
 
-**Status:** working vertical slice with the full product surface. 39 tests green. All external integrations run in simulation, so
+**Status:** working vertical slice with the full product surface and end-to-end hiring lifecycle. 49 tests green. All external integrations run in simulation, so
 the whole product is demoable offline with no portal contracts, credentials or real candidate data.
 
 ![Dashboard](docs/screenshots/dashboard.png)
@@ -27,6 +27,10 @@ Requirement ──► intake ──► JD ──[HM gate]──► sourcing ─�
 |---|---|---|
 | ![Conversations](docs/screenshots/conversations.png) | ![Workflow map](docs/screenshots/workflow-map.png) | ![Admin](docs/screenshots/admin.png) |
 
+| Job boards | Connector wizard | Interview scorecard |
+|---|---|---|
+| ![Job boards](docs/screenshots/job-boards.png) | ![Connector wizard](docs/screenshots/connector-wizard.png) | ![Scorecard](docs/screenshots/interview-feedback.png) |
+
 Light theme is a toggle, not a second design:
 
 ![Light theme](docs/screenshots/dashboard-light.png)
@@ -40,8 +44,9 @@ patterns are in [`docs/ux.md`](docs/ux.md).
 
 | Area | Screens |
 |---|---|
-| Hiring | Dashboard · Requisitions · Requisition detail (pipeline, applications, interviews, offers, brief, run, approvals) · Candidates · Candidate profile · HITL inbox · Interviews · Offers · Conversations |
+| Hiring | Dashboard · Requisitions · Requisition detail (pipeline, applications, interviews, offers, brief, run, approvals) · Candidates · Candidate profile · HITL inbox · Interviews · Offers · Conversations · **Job boards** (connect / test / activate / sync) |
 | Automation | Agent runs · Run detail (timeline, event log, child runs, context) · Workflow map · Simulation console |
+| Lifecycle | Requirement → sourcing → screening → shortlist → outreach → reply → schedule → **scorecard** → **hiring decision** → offer → **preboarding** → hired |
 | Control | Analytics · Administration (flags, users & roles, connectors, audit) |
 | Global | Command palette (`⌘K`), notification bell, breadcrumbs, collapsible rail, light/dark theme |
 
@@ -69,17 +74,20 @@ PYTHONPATH=src ../.venv/Scripts/python.exe -m hiring.cli serve
 cd ../frontend && npm install && npm run dev     # http://localhost:5173
 ```
 
-### Demo accounts — password `Passw0rd!demo`
+### Sign in
 
-| Account | Roles | What they can do |
-|---|---|---|
-| `recruiter@acme.example` | recruiter | create/launch requisitions, decide shortlist & outreach gates |
-| `manager@acme.example` | hiring manager | approve JD and offers |
-| `lead@acme.example` | TA lead | offers, budget overrides, analytics |
-| `admin@acme.example` | platform admin | tenant feature flags, all gates |
-| `auditor@acme.example` | auditor | read-only audit trail |
+| Field | Value |
+|---|---|
+| Email | `ramworkhub@gmail.com` |
+| Password | `password` |
+| Name | Ramkee Pothula |
+| Designation | Talent Acquisition Leader |
 
-Two tenants are seeded (`acme`, `globex`) to prove tenant isolation.
+The seeded account holds every role (admin, TA lead, recruiter, hiring manager, interviewer,
+auditor) so one login can walk the full lifecycle including every approval gate. Role enforcement
+still lives in the API — see `test_flags_are_admin_only` for the negative path.
+
+A second organisation (`Globex`) exists to prove tenant isolation; only the primary identity is seeded.
 
 ---
 
@@ -148,7 +156,7 @@ Workflow topology is data, not code: `config/workflows/*.yaml`. Agent authority 
 
 ```bash
 cd backend
-../.venv/Scripts/python.exe -m pytest -q          # 39 tests
+../.venv/Scripts/python.exe -m pytest -q          # 49 tests
 ../.venv/Scripts/python.exe -m pytest -q --cov=src/hiring
 ```
 
@@ -159,6 +167,7 @@ Coverage by intent:
 | `tests/test_engine.py` | gate blocking, rejection re-entry, retry/backoff, budget pause, signal timeout, monotonic event log, duplicate-launch protection |
 | `tests/test_agents.py` | parsing, evidence scoring, protected-attribute exclusion, screening knockouts, dedupe, engagement copy |
 | `tests/test_contracts.py` | every simulated connector satisfies the port; live adapters fail closed; messaging idempotency |
+| `tests/test_integrations.py` | connector catalog, encrypted credentials, connection probes, activation, sync, secrets never returned |
 | `tests/test_api.py` | auth, RBAC denial, problem+json, requisition launch, approval selection, delivery/search/analytics endpoints, manual stage override, user administration |
 | `tests/test_e2e.py` | requirement → offer over the public services; no duplicate sends; audit trail; idempotent drain |
 

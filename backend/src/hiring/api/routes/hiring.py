@@ -177,6 +177,31 @@ def simulate_reply(
     return service.simulate_reply(principal, application_id, payload.message, ip=_ip(request))
 
 
+class FeedbackRequest(BaseModel):
+    outcome: str = "proceed"
+    scores: dict[str, int] = Field(default_factory=dict)
+    notes: str = ""
+
+
+@router.post("/applications/{application_id}/feedback", tags=["interviews"])
+def record_feedback(
+    application_id: str,
+    payload: FeedbackRequest,
+    request: Request,
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    service = CandidateService(container.db, container.orchestrator)
+    return service.record_feedback(
+        principal,
+        application_id,
+        outcome=payload.outcome,
+        scores=payload.scores,
+        notes=payload.notes,
+        ip=_ip(request),
+    )
+
+
 class OfferRequest(BaseModel):
     ctc: int | None = None
 

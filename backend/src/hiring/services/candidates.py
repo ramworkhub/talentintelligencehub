@@ -217,6 +217,76 @@ class CandidateService:
                 "run": run_out(run) if run else None,
             }
 
+    def record_feedback(
+        self,
+        principal: Principal,
+        application_id: str,
+        *,
+        outcome: str,
+        scores: dict[str, Any],
+        notes: str = "",
+        ip: str | None = None,
+    ) -> dict[str, Any]:
+        from hiring.core.errors import Conflict, ValidationFailed
+
+        principal.require("candidate:read")
+        if outcome not in ("proceed", "hold", "reject"):
+            raise ValidationFailed("outcome must be proceed, hold or reject")
+        clean_scores = {key: int(value) for key, value in scores.items() if isinstance(value, (int, float))}
+        if any(value < 1 or value > 5 for value in clean_scores.values()):
+            raise ValidationFailed("scores must be between 1 and 5")
+
+        with self._db.session() as s:
+            application = s.scalar(
+                select(Application).where(
+                    Application.id == application_id, Application.org_id == principal.org_id
+                )
+            )
+            if application is None:
+                raise NotFound("application not found")
+            interview = s.scalar(
+                select(Interview)
+                .where(Interview.application_id == application.id)
+                .order_by(Interview.created_at.desc())
+            )
+            if interview is None:
+                raise Conflict("no interview recorded for this application")
+            interview.scorecard = {
+                "outcome": outcome,
+                "scores": clean_scores,
+                "notes": notes,
+                "recorded_by": principal.user_id,
+            }
+            interview.feedback = {**interview.scorecard}
+            interview.status = "completed"
+            run = s.scalar(
+                select(WorkflowRun).where(
+                    WorkflowRun.org_id == principal.org_id,
+                    WorkflowRun.subject_type == "application",
+                    WorkflowRun.subject_id == application.id,
+                    WorkflowRun.definition_key == "candidate_outreach",
+                    WorkflowRun.status.notin_(list(TERMINAL_RUN_STATUSES)),
+                    WorkflowRun.waiting_for == "interview_feedback",
+                )
+            )
+            if run is None:
+                raise Conflict("this application is not waiting for interview feedback")
+            audit.record(
+                s, org_id=principal.org_id, action="interview.feedback_recorded",
+                entity_type="application", entity_id=application.id, actor_id=principal.user_id,
+                after={"outcome": outcome, "scores": clean_scores}, ip=ip,
+            )
+            run_id = run.id
+
+        status = self._orchestrator.signal(
+            run_id,
+            signal="interview_feedback",
+            payload={"outcome": outcome, "scores": clean_scores, "notes": notes},
+        )
+        with self._db.session() as s:
+            application = s.get(Application, application_id)
+            return {"status": status, "application": application_out(application)}
+
     def simulate_reply(
         self, principal: Principal, application_id: str, message: str, *, ip: str | None = None
     ) -> dict[str, Any]:

@@ -46,11 +46,11 @@ Left rail, grouped by job-to-be-done, collapsible to icons, off-canvas under 900
 | `/requisitions/:id` | The working surface: pipeline board, applications table, interviews, offers, brief, run, approvals | `/requisitions/:id`, `/interviews`, `/offers`, `/runs/:id` | not launched, sourcing, waiting gate, closed, failed run, live polling |
 | `/candidates` | Cross-requisition candidate list with pagination | `/candidates` | filtered-empty, page boundaries |
 | `/candidates/:id` | Person-level record: skills, sources, consent, applications, conversation, interviews, resume | `/candidates/:id` | no applications, no resume |
-| `/approvals` | HITL inbox: JD, shortlist selection, outreach, interview confirmation, offer | `/approvals` | nothing pending, cannot decide (role), escalated, selection required |
-| `/interviews` | Schedule grouped by day; panel, join link, feedback placeholder | `/interviews` | none scheduled, awaiting confirmation |
+| `/approvals` | HITL inbox: JD, shortlist selection, outreach, interview confirmation, hiring decision (scorecard), offer | `/approvals` | nothing pending, cannot decide (role), escalated, selection required, unknown gate fallback |
+| `/interviews` | Schedule grouped by day; panel, join link, **scorecard capture** (1–5 × 3 criteria, outcome, notes) | `/interviews` | none scheduled, awaiting confirmation, feedback already recorded |
 | `/offers` | Offer pipeline, compensation, letter, approval state | `/offers` | none, awaiting approval, declined |
 | `/communications` | Two-pane conversation view + reply windows | `/communications`, `/conversations` | no messages, no thread selected |
-| `/sourcing` | Connector health, quota, cost, enable/disable | `/sourcing/connectors` | disabled connector, live-mode warning |
+| `/sourcing` | Job boards: connect, test, activate, sync, quota/cost, last error | `/sourcing/catalog`, `/sourcing/connectors` | simulated-only, partner-gated, probe failed, disabled |
 | `/workflows` | Run explorer with status filters and counts | `/workflows/runs` | no runs, filtered-empty |
 | `/workflows/definitions` | Workflow topology and agent authority table | `/meta` | — |
 | `/workflows/:id` | Single run: timeline, event log, approvals, child runs, context JSON | `/workflows/runs/:id` | failed (retry), waiting, paused budget |

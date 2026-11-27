@@ -144,10 +144,10 @@ def run_scenario(
             pass
     drain(container, org_id, max_rounds=20)
 
-    # Start an offer for the strongest interested candidate and let the approval chain run.
-    offer_started = None
+    # Record interview feedback for confirmed interviews; the lifecycle now carries the run
+    # through decision -> offer -> preboarding without a manual trigger.
     with container.db.session() as s:
-        interested = list(
+        interviews = list(
             s.scalars(
                 select(Application).where(
                     Application.requisition_id == requisition_id,
@@ -155,16 +155,24 @@ def run_scenario(
                 )
             )
         )
-        if interested:
-            interested.sort(key=lambda a: -(a.match_score or 0))
-            offer_started = interested[0].id
-    if offer_started:
-        lead = principal_for(container, org_id, "ta_lead")
+        interview_apps = [app.id for app in interviews]
+    for index, application_id in enumerate(interview_apps):
+        scores = (
+            {"technical": 4, "communication": 4, "domain": 5}
+            if index == 0
+            else {"technical": 3, "communication": 3, "domain": 3}
+        )
         try:
-            offer_service.start(lead, offer_started)
-            drain(container, org_id, max_rounds=10)
-        except Exception as exc:  # noqa: BLE001
-            offer_started = f"skipped: {exc}"
+            candidate_service.record_feedback(
+                recruiter,
+                application_id,
+                outcome="proceed" if index == 0 else "hold",
+                scores=scores,
+                notes="Panel: strong on delivery, confirm client-facing communication." if index == 0 else "Panel: mixed signals, hold.",
+            )
+        except Exception:  # noqa: BLE001 - run may not be waiting yet
+            pass
+    drain(container, org_id, max_rounds=20)
 
     return status(container, org_id, requisition_id)
 

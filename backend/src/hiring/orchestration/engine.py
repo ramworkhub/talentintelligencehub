@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from hiring.agents import build_agent
@@ -161,14 +162,45 @@ class Orchestrator:
             s.flush()
             return run
 
-    def tick(self, run_id: str) -> str:
-        for _ in range(self._max_nodes):
-            instruction = self._plan(run_id)
-            if instruction is None:
-                break
-            if instruction.kind == "agent":
-                self._execute(instruction)
-        return self._status(run_id)
+    def tick(self, run_id: str, owner: str | None = None) -> str:
+        """Advance a run under a lease so two processes cannot execute it concurrently."""
+        claimed_here = False
+        lease_owner = owner
+        if lease_owner is None:
+            lease_owner = f"tick-{uuid.uuid4().hex[:10]}"
+            now = self.clock.now()
+            with self.db.session() as s:
+                result = s.execute(
+                    update(WorkflowRun)
+                    .where(
+                        WorkflowRun.id == run_id,
+                        or_(
+                            WorkflowRun.lock_owner.is_(None),
+                            WorkflowRun.lock_expires_at.is_(None),
+                            WorkflowRun.lock_expires_at < now,
+                        ),
+                    )
+                    .values(lock_owner=lease_owner, lock_expires_at=now + timedelta(seconds=60))
+                )
+                claimed_here = bool(result.rowcount)
+            if not claimed_here:
+                return self._status(run_id)
+        try:
+            for _ in range(self._max_nodes):
+                instruction = self._plan(run_id)
+                if instruction is None:
+                    break
+                if instruction.kind == "agent":
+                    self._execute(instruction)
+            return self._status(run_id)
+        finally:
+            if claimed_here:
+                with self.db.session() as s:
+                    s.execute(
+                        update(WorkflowRun)
+                        .where(WorkflowRun.id == run_id, WorkflowRun.lock_owner == lease_owner)
+                        .values(lock_owner=None, lock_expires_at=None)
+                    )
 
     def run_to_completion(self, run_id: str, *, max_ticks: int = 200) -> str:
         status = self._status(run_id)
@@ -386,6 +418,30 @@ class Orchestrator:
 
         payload = self._build_payload(s, run, node, agent_key)
         idem = hashlib.sha256(f"{run.id}|{run.current_node}|{epoch}|{attempt}".encode()).hexdigest()
+
+        existing_step = s.scalar(select(WorkflowStep).where(WorkflowStep.idempotency_key == idem))
+        if existing_step is not None:
+            if existing_step.status == StepStatus.COMMITTED:
+                self._advance(s, run, node.next, "already-committed")
+                return Instruction("continue")
+            # A previous attempt left the row behind (crash / concurrent claim): execute against it.
+            self._emit(
+                s, run, "step.reused",
+                {"node": run.current_node, "attempt": attempt, "status": str(existing_step.status)},
+            )
+            return Instruction(
+                kind="agent",
+                run_id=run.id,
+                org_id=run.org_id,
+                node_name=run.current_node or "",
+                agent_key=agent_key,
+                payload=payload,
+                step_id=existing_step.id,
+                attempt=attempt,
+                idempotency_key=idem,
+                node=node,
+            )
+
         step = WorkflowStep(
             id=new_id("stp"),
             org_id=run.org_id,
@@ -465,6 +521,7 @@ class Orchestrator:
                 return
             if step.status == StepStatus.COMMITTED:
                 return
+            step.status = StepStatus.RUNNING
             definition = self.definitions.get(run.definition_key, run.definition_version)
             node = definition.nodes[instr.node_name]
 
@@ -764,6 +821,22 @@ class Orchestrator:
         if stage:
             application.stage = stage
             application.stage_changed_at = self.clock.now()
+        if stage == "hired":
+            requisition = s.get(Requisition, application.requisition_id)
+            if requisition is not None and requisition.positions:
+                hired = int(
+                    s.scalar(
+                        select(func.count())
+                        .select_from(Application)
+                        .where(
+                            Application.requisition_id == requisition.id,
+                            Application.stage == "hired",
+                        )
+                    )
+                    or 0
+                )
+                if hired >= requisition.positions:
+                    requisition.status = "closed"
         if payload.get("intent"):
             application.outcome = {
                 **(application.outcome or {}),
@@ -1277,6 +1350,15 @@ class Orchestrator:
                     "proposed": resolve_path(context, "steps.schedule.proposed") or [],
                 }
             )
+        elif kind == "hiring_decision":
+            base.update(
+                {
+                    "application_id": run.subject_id,
+                    "candidate": context.get("candidate") or {},
+                    "requisition_title": (context.get("requisition") or {}).get("title", ""),
+                    "feedback": resolve_path(context, "steps.summarize") or {},
+                }
+            )
         elif kind == "offer_approval":
             application = s.get(Application, run.subject_id) if run.subject_type == "application" else None
             offer = (
@@ -1511,6 +1593,30 @@ class Orchestrator:
                 "requisition": context.get("requisition", {}),
                 "interviewer_ids": interviewers or ["usr_interviewer"],
                 "duration_minutes": 45,
+            }
+        if agent_key == "interview_intelligence":
+            return {
+                "application_id": run.subject_id,
+                "candidate": context.get("candidate", {}),
+                "requisition": context.get("requisition", {}),
+                "feedback": context.get("signal", {}),
+            }
+        if agent_key == "preboarding":
+            application = s.get(Application, run.subject_id) if run.subject_type == "application" else None
+            offer = (
+                s.scalar(select(Offer).where(Offer.application_id == application.id))
+                if application
+                else None
+            )
+            return {
+                "application_id": run.subject_id,
+                "candidate": context.get("candidate", {}),
+                "requisition": context.get("requisition", {}),
+                "offer": {
+                    "ctc": offer.ctc if offer else 0,
+                    "joining_date": (offer.breakup or {}).get("joining_date") if offer else None,
+                },
+                "joining_date": (offer.breakup or {}).get("joining_date") if offer else None,
             }
         if agent_key == "offer_management":
             application = s.get(Application, run.subject_id) if run.subject_type == "application" else None

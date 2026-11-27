@@ -94,6 +94,7 @@ class User(Base, TimestampMixin):
     email: Mapped[str] = mapped_column(String(200))
     password_hash: Mapped[str] = mapped_column(String(255))
     full_name: Mapped[str] = mapped_column(String(160))
+    designation: Mapped[str] = mapped_column(String(120), default="")
     roles: Mapped[list[str]] = mapped_column(JSONType, default=list)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
@@ -346,6 +347,12 @@ class SourceConnector(Base, TimestampMixin):
     last_sync_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     health: Mapped[str] = mapped_column(String(20), default="ok")
     meta: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    # Connection settings entered from the UI. Secrets live in config["api_key_enc"]
+    # (FieldCipher) and are never serialised back to a client.
+    config: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    last_test_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    last_test_status: Mapped[str] = mapped_column(String(20), default="untested")
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 # --------------------------------------------------------------------------- orchestration

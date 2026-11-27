@@ -1,0 +1,636 @@
+/* Job boards page + connector wizard.
+   Everything here is expressed with the design tokens from styles.css so it
+   works in both the dark and light themes. No literal colours. */
+
+/* ------------------------------------------------------------ connector grid */
+.connector-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.connector-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.connector-card .card-body {
+  flex: 1;
+}
+
+.connector-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.connector-vendor {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.connector-badges {
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+}
+
+.connector-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.connector-quota-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.connector-quota-foot {
+  margin-top: 5px;
+}
+
+.connector-facts {
+  display: grid;
+  grid-template-columns: minmax(92px, auto) 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.connector-facts dt {
+  color: var(--muted);
+}
+
+.connector-facts dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.connector-test {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.connector-error {
+  color: var(--bad);
+  background: var(--bad-soft);
+  border: 1px solid var(--bad);
+  border-radius: 8px;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+}
+
+.connector-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border-soft);
+  padding-top: 12px;
+  margin-top: auto;
+}
+
+.connector-toggle {
+  margin-left: auto;
+}
+
+.sourcing-lower {
+  align-items: start;
+}
+
+/* ------------------------------------------------------------- how it works */
+.live-steps {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.live-step {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 10px;
+  align-items: start;
+}
+
+.live-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.live-step-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.live-callout {
+  margin-top: 10px;
+}
+
+/* ------------------------------------------------------------------ callouts */
+.callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.callout > svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.callout strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.callout.warn {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--text);
+}
+
+.callout.warn > svg {
+  color: var(--warn);
+}
+
+.callout.info {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.callout.info > svg {
+  color: var(--accent);
+}
+
+.callout.bad {
+  border-color: var(--bad);
+  background: var(--bad-soft);
+  color: var(--text);
+}
+
+.callout.bad > svg {
+  color: var(--bad);
+}
+
+.callout.ok {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--text);
+}
+
+.callout.ok > svg {
+  color: var(--ok);
+}
+
+/* Errors are reproduced exactly as the API returned them. */
+.verbatim {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.callout .verbatim {
+  margin-top: 3px;
+}
+
+/* ------------------------------------------------------------------- stepper */
+.stepper {
+  list-style: none;
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+.stepper .step {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.step-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-2);
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+  transition: 120ms ease;
+}
+
+.step-btn:hover:not(:disabled) {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.step-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.step-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.step.active .step-btn {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.step.done .step-btn {
+  color: var(--text);
+}
+
+.step-num {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.step.active .step-num {
+  background: var(--accent);
+  color: var(--text);
+}
+
+.step.done .step-num {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.step-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.step-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.step-hint {
+  font-size: 10.5px;
+  color: var(--muted-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --------------------------------------------------------------------- forms */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.field-label {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 550;
+  letter-spacing: 0.01em;
+}
+
+.field-help {
+  font-size: 11px;
+  color: var(--muted-2);
+  line-height: 1.45;
+}
+
+.field .req {
+  color: var(--bad);
+}
+
+.wizard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wizard-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wizard-block-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.wizard-note {
+  border-left: 2px solid var(--border);
+  padding-left: 10px;
+  line-height: 1.5;
+}
+
+.test-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+/* -------------------------------------------------------------------- checks */
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.check-row {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  gap: 8px;
+  align-items: start;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-2);
+  font-size: 12.5px;
+}
+
+.check-icon {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.check-name {
+  display: block;
+  font-weight: 550;
+}
+
+.check-detail {
+  display: block;
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.check-status {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted-2);
+}
+
+.check-row.pass {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.check-row.pass .check-icon,
+.check-row.pass .check-status {
+  color: var(--ok);
+}
+
+.check-row.warn {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.check-row.warn .check-icon,
+.check-row.warn .check-status {
+  color: var(--warn);
+}
+
+.check-row.fail {
+  border-color: var(--bad);
+  background: var(--bad-soft);
+}
+
+.check-row.fail .check-icon,
+.check-row.fail .check-status {
+  color: var(--bad);
+}
+
+/* ------------------------------------------------------------- sample profiles */
+.sample-wrap {
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  overflow: auto;
+  max-height: 260px;
+}
+
+.sample-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.sample-table th {
+  position: sticky;
+  top: 0;
+  text-align: left;
+  padding: 8px 10px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.sample-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: top;
+}
+
+.sample-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* --------------------------------------------------------------------- toggle */
+.toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.toggle-track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 20px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  transition: 120ms ease;
+}
+
+.toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: 120ms ease;
+}
+
+.toggle input:checked + .toggle-track {
+  background: var(--ok-soft);
+  border-color: var(--ok);
+}
+
+.toggle input:checked + .toggle-track::after {
+  transform: translateX(16px);
+  background: var(--ok);
+}
+
+.toggle input:focus-visible + .toggle-track {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.toggle input:disabled + .toggle-track {
+  opacity: 0.5;
+}
+
+.toggle-track.sm {
+  width: 28px;
+  height: 16px;
+}
+
+.toggle-track.sm::after {
+  width: 10px;
+  height: 10px;
+}
+
+.toggle input:checked + .toggle-track.sm::after {
+  transform: translateX(12px);
+}
+
+.toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.35;
+  font-size: 12.5px;
+}
+
+.toggle-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* -------------------------------------------------------------------- misc */
+.docs-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.docs-link:hover {
+  text-decoration: underline;
+}
+
+.btn .spinner {
+  width: 12px;
+  height: 12px;
+  border-width: 2px;
+}
+
+/* ------------------------------------------------------------------ responsive */
+@media (max-width: 760px) {
+  .connector-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .stepper {
+    flex-direction: column;
+  }
+
+  .stepper .step {
+    flex: 0 0 auto;
+  }
+
+  .step-hint {
+    display: none;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .connector-toggle {
+    margin-left: 0;
+  }
+}

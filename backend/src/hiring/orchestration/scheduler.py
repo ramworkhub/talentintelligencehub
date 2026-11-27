@@ -97,7 +97,7 @@ class Scheduler:
 
         for run_id in claimed:
             try:
-                status = self._orchestrator.tick(run_id)
+                status = self._orchestrator.tick(run_id, owner=owner)
                 logger.info(
                     "run advanced",
                     extra={"run_id": run_id, "outcome": status, "duration_ms": 0},

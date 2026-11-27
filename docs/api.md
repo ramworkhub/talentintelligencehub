@@ -32,7 +32,12 @@ Errors: RFC 9457 `application/problem+json` with `code`, `detail`, `trace_id`.
 | POST | `/workflows/runs/{id}/retry` | sim:run | retry failed / budget-paused run |
 | POST | `/workflows/runs/{id}/resume-budget` | sim:run | raise budget and resume |
 | GET | `/analytics/summary` | auth | funnel, agent metrics, audit feed |
-| GET | `/sourcing/connectors` | auth | connector state + spend |
+| GET | `/sourcing/catalog` | auth | vendor catalog: access model, required credential fields, docs |
+| GET | `/sourcing/connectors` | auth | connector state, config (masked), last test, spend |
+| PUT | `/sourcing/connectors/{key}` | requisition:update | mode, credentials (encrypted), quota, cost, enabled |
+| POST | `/sourcing/connectors/{key}/test` | requisition:update | side-effect-free probe: checks, latency, sample profiles |
+| POST | `/sourcing/connectors/{key}/sync` | requisition:update | pull profiles with quota enforcement |
+| POST | `/applications/{id}/feedback` | candidate:read | interview scorecard → resumes the lifecycle |
 | PATCH | `/sourcing/connectors/{key}` | requisition:update | enable/disable |
 | GET | `/admin/flags` | flag:read | flags + tenant overrides |
 | PATCH | `/admin/flags/{key}` | platform_admin | per-tenant override |

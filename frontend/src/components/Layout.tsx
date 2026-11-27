@@ -159,7 +159,7 @@ export function Layout() {
               <div className="user-name" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
                 {user?.name ?? "—"}
               </div>
-              <div className="user-role">{user?.roles?.[0]?.replace(/_/g, " ")}</div>
+              <div className="user-role">{user?.designation || user?.roles?.[0]?.replace(/_/g, " ")}</div>
             </div>
           </button>
         </div>
@@ -258,6 +258,7 @@ export function Layout() {
                   <div className="popover" style={{ width: 260, zIndex: 41 }}>
                     <div style={{ padding: 13, borderBottom: "1px solid var(--border-soft)" }}>
                       <div style={{ fontWeight: 600 }}>{user?.name}</div>
+                      <div className="tiny muted-2">{user?.designation}</div>
                       <div className="tiny muted-2">{user?.email}</div>
                       <div className="row wrap" style={{ gap: 4, marginTop: 7 }}>
                         {user?.roles.map((role) => (

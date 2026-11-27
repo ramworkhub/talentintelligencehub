@@ -65,6 +65,7 @@ APPROVAL_ROLES: dict[str, set[str]] = {
     "shortlist_approval": {"recruiter", "ta_lead"},
     "outreach_approval": {"recruiter", "ta_lead"},
     "interview_confirm": {"recruiter", "ta_lead"},
+    "hiring_decision": {"hiring_manager", "ta_lead"},
     "offer_approval": {"ta_lead", "hiring_manager"},
     "offer_release": {"ta_lead"},
 }

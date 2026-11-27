@@ -1,0 +1,112 @@
+key: candidate_outreach
+version: 2
+description: "Candidate conversation through to hire: reply -> schedule -> feedback -> decision -> offer -> preboarding"
+start: await_reply
+nodes:
+  await_reply:
+    type: signal
+    signal: candidate_reply
+    timeout_minutes: 4320
+    on_signal: classify
+    on_timeout: end_no_response
+
+  classify:
+    type: agent
+    agent: response_classifier
+    next: route_intent
+
+  route_intent:
+    type: router
+    routes:
+      - when:
+          path: steps.classify.intent
+          op: eq
+          value: interested
+        next: schedule
+      - when:
+          path: steps.classify.intent
+          op: eq
+          value: negotiating
+        next: schedule
+    default: end_declined
+
+  schedule:
+    type: agent
+    agent: interview_scheduling
+    next: gate_confirm
+
+  gate_confirm:
+    type: gate
+    approval:
+      kind: interview_confirm
+      role: recruiter
+      sla_hours: 12
+      title: "Confirm the proposed interview slot"
+    on_approve: await_feedback
+    on_reject: end_declined
+
+  await_feedback:
+    type: signal
+    signal: interview_feedback
+    timeout_minutes: 4320
+    on_signal: summarize
+    on_timeout: end_no_feedback
+
+  summarize:
+    type: agent
+    agent: interview_intelligence
+    next: gate_decision
+
+  gate_decision:
+    type: gate
+    approval:
+      kind: hiring_decision
+      role: hiring_manager
+      sla_hours: 48
+      title: "Hiring decision after interview"
+    on_approve: draft_offer
+    on_reject: end_rejected
+
+  draft_offer:
+    type: agent
+    agent: offer_management
+    next: gate_comp
+
+  gate_comp:
+    type: gate
+    approval:
+      kind: offer_approval
+      role: ta_lead
+      sla_hours: 48
+      title: "Approve compensation and release offer"
+    on_approve: preboard
+    on_reject: end_offer_declined
+
+  preboard:
+    type: agent
+    agent: preboarding
+    next: end_hired
+
+  end_hired:
+    type: end
+    outcome: completed
+
+  end_rejected:
+    type: end
+    outcome: cancelled
+
+  end_offer_declined:
+    type: end
+    outcome: cancelled
+
+  end_declined:
+    type: end
+    outcome: cancelled
+
+  end_no_response:
+    type: end
+    outcome: expired
+
+  end_no_feedback:
+    type: end
+    outcome: expired

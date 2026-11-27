@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from hiring.api.deps import container_dep, principal_dep
 from hiring.container import Container
@@ -14,6 +14,15 @@ from hiring.services.workflows import AnalyticsService, WorkflowService
 from hiring.simulation import run_scenario
 
 router = APIRouter()
+
+
+def _connectors(container: Container) -> ConnectorService:
+    return ConnectorService(container.db, container.settings, container.integrations)
+
+
+def _ip(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
 
 
 @router.get("/workflows/runs", tags=["workflows"])
@@ -68,12 +77,56 @@ def analytics_summary(
     return AnalyticsService(container.db).summary(principal)
 
 
+@router.get("/sourcing/catalog", tags=["sourcing"])
+def sourcing_catalog(
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    return _connectors(container).catalog(principal)
+
+
 @router.get("/sourcing/connectors", tags=["sourcing"])
 def list_connectors(
     container: Container = Depends(container_dep),
     principal: Principal = Depends(principal_dep),
 ) -> dict[str, Any]:
-    return ConnectorService(container.db, container.settings).list(principal)
+    return _connectors(container).list(principal)
+
+
+class ConnectorConfigureRequest(BaseModel):
+    mode: str | None = None
+    base_url: str | None = None
+    api_key: str | None = None
+    partner_id: str | None = None
+    region: str | None = None
+    daily_quota: int | None = Field(None, ge=0, le=1_000_000)
+    cost_per_profile: float | None = Field(None, ge=0, le=10_000)
+    enabled: bool | None = None
+    notes: str | None = Field(None, max_length=500)
+
+
+@router.put("/sourcing/connectors/{key}", tags=["sourcing"])
+def configure_connector(
+    key: str,
+    payload: ConnectorConfigureRequest,
+    request: Request,
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    return _connectors(container).configure(
+        principal,
+        key,
+        mode=payload.mode,
+        base_url=payload.base_url,
+        api_key=payload.api_key,
+        partner_id=payload.partner_id,
+        region=payload.region,
+        daily_quota=payload.daily_quota,
+        cost_per_profile=payload.cost_per_profile,
+        enabled=payload.enabled,
+        notes=payload.notes,
+        ip=_ip(request),
+    )
 
 
 class ConnectorToggle(BaseModel):
@@ -88,8 +141,36 @@ def toggle_connector(
     container: Container = Depends(container_dep),
     principal: Principal = Depends(principal_dep),
 ) -> dict[str, Any]:
-    return ConnectorService(container.db, container.settings).set_enabled(
-        principal, key, payload.enabled, ip=request.client.host if request.client else None
+    return _connectors(container).set_enabled(principal, key, payload.enabled, ip=_ip(request))
+
+
+@router.post("/sourcing/connectors/{key}/test", tags=["sourcing"])
+def test_connector(
+    key: str,
+    request: Request,
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    return _connectors(container).test(principal, key, ip=_ip(request))
+
+
+class ConnectorSyncRequest(BaseModel):
+    requisition_id: str | None = None
+
+
+@router.post("/sourcing/connectors/{key}/sync", tags=["sourcing"])
+def sync_connector(
+    key: str,
+    request: Request,
+    payload: ConnectorSyncRequest | None = None,
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    return _connectors(container).sync(
+        principal,
+        key,
+        requisition_id=payload.requisition_id if payload else None,
+        ip=_ip(request),
     )
 
 

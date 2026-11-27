@@ -9,7 +9,10 @@ from hiring.core.security import FieldCipher, email_fingerprint, hash_password
 from hiring.db import Database, get_database
 from hiring.domain.models import Candidate, Organization, Requisition, SourceConnector, User
 
-DEMO_PASSWORD = "Passw0rd!demo"
+DEMO_PASSWORD = "password"
+PRIMARY_EMAIL = "ramworkhub@gmail.com"
+PRIMARY_NAME = "Ramkee Pothula"
+PRIMARY_DESIGNATION = "Talent Acquisition Leader"
 
 DEMO_JD = """We are hiring a Senior Java Full Stack Developer for a BFSI client in Hyderabad.
 
@@ -39,36 +42,21 @@ def seed(db: Database | None = None, settings: Settings | None = None) -> dict[s
         if s.scalar(select(func.count()).select_from(Organization)):
             return {"status": "already_seeded"}
 
-        acme = Organization(id="org_acme", name="Acme Talent Partners", slug="acme", plan="internal")
+        acme = Organization(id="org_acme", name="Ramkee Pothula — Talent Acquisition", slug="ramkee", plan="internal")
         globex = Organization(id="org_globex", name="Globex Corporation", slug="globex", plan="enterprise")
         s.add_all([acme, globex])
         s.flush()
 
         users = [
-            User(id="usr_admin", org_id=acme.id, email="admin@acme.example",
-                 password_hash=hash_password(DEMO_PASSWORD), full_name="Asha Menon",
-                 roles=["platform_admin", "ta_lead"]),
-            User(id="usr_lead", org_id=acme.id, email="lead@acme.example",
-                 password_hash=hash_password(DEMO_PASSWORD), full_name="Vikram Rao",
-                 roles=["ta_lead"]),
-            User(id="usr_recruiter", org_id=acme.id, email="recruiter@acme.example",
-                 password_hash=hash_password(DEMO_PASSWORD), full_name="Priya Nair",
-                 roles=["recruiter"]),
-            User(id="usr_manager", org_id=acme.id, email="manager@acme.example",
-                 password_hash=hash_password(DEMO_PASSWORD), full_name="Rahul Desai",
-                 roles=["hiring_manager"]),
-            User(id="usr_interviewer", org_id=acme.id, email="interviewer@acme.example",
-                 password_hash=hash_password(DEMO_PASSWORD), full_name="Neha Kulkarni",
-                 roles=["interviewer"]),
-            User(id="usr_interviewer2", org_id=acme.id, email="interviewer2@acme.example",
-                 password_hash=hash_password(DEMO_PASSWORD), full_name="Arjun Iyer",
-                 roles=["interviewer"]),
-            User(id="usr_auditor", org_id=acme.id, email="auditor@acme.example",
-                 password_hash=hash_password(DEMO_PASSWORD), full_name="Meera Joshi",
-                 roles=["auditor"]),
-            User(id="usr_globex_admin", org_id=globex.id, email="admin@globex.example",
-                 password_hash=hash_password(DEMO_PASSWORD), full_name="Globex Admin",
-                 roles=["platform_admin", "ta_lead", "recruiter"]),
+            User(
+                id="usr_ramkee",
+                org_id=acme.id,
+                email=PRIMARY_EMAIL,
+                password_hash=hash_password(DEMO_PASSWORD),
+                full_name=PRIMARY_NAME,
+                designation=PRIMARY_DESIGNATION,
+                roles=["platform_admin", "ta_lead", "recruiter", "hiring_manager", "interviewer", "auditor"],
+            ),
         ]
         s.add_all(users)
         s.flush()
@@ -105,9 +93,9 @@ def seed(db: Database | None = None, settings: Settings | None = None) -> dict[s
                 salary_min=2400000,
                 salary_max=3400000,
                 priority="high",
-                hiring_manager_id="usr_manager",
-                recruiter_id="usr_recruiter",
-                created_by="usr_recruiter",
+                hiring_manager_id="usr_ramkee",
+                recruiter_id="usr_ramkee",
+                created_by="usr_ramkee",
                 status="draft",
                 target_date=datetime.now(UTC) + timedelta(days=45),
             ),
@@ -130,9 +118,9 @@ def seed(db: Database | None = None, settings: Settings | None = None) -> dict[s
                 salary_min=1800000,
                 salary_max=2600000,
                 priority="normal",
-                hiring_manager_id="usr_manager",
-                recruiter_id="usr_recruiter",
-                created_by="usr_lead",
+                hiring_manager_id="usr_ramkee",
+                recruiter_id="usr_ramkee",
+                created_by="usr_ramkee",
                 status="draft",
             ),
         ]

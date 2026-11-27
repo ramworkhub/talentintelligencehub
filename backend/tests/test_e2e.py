@@ -12,7 +12,7 @@ def test_end_to_end_requisition_to_offer(container: Container) -> None:
     summary = run_scenario(container, org_id="org_acme", shortlist_size=3)
 
     assert summary["applications"] >= 8
-    assert summary["stages"].get("offer", 0) == 1
+    assert summary["stages"].get("hired", 0) >= 1
     assert summary["runs_by_status"].get("failed", 0) == 0
     assert summary["steps"] >= 20
 
@@ -22,14 +22,17 @@ def test_end_to_end_requisition_to_offer(container: Container) -> None:
         assert offers[0].letter.startswith("Dear")
 
         approvals = list(s.scalars(select(Approval)))
-        assert {a.kind for a in approvals} >= {"jd_approval", "shortlist_approval", "outreach_approval",
-                                              "interview_confirm", "offer_approval"}
+        assert {a.kind for a in approvals} >= {
+            "jd_approval", "shortlist_approval", "outreach_approval",
+            "interview_confirm", "hiring_decision", "offer_approval",
+        }
         assert all(a.decided_by for a in approvals)
 
         communications = list(s.scalars(select(Communication)))
         sent = [c for c in communications if c.status == "sent"]
-        assert len(sent) == 3  # shortlist size, no duplicates from drafts
-        assert len({c.application_id for c in sent}) == len(sent)
+        outreach = [c for c in sent if c.subject.startswith("Senior Java")]
+        assert len(outreach) == 3  # shortlist size, drafts reused rather than duplicated
+        assert len({c.application_id for c in outreach}) == 3
         assert all(c.provider_id for c in sent)
 
         audits = s.scalar(select(func.count()).select_from(AuditLog)) or 0

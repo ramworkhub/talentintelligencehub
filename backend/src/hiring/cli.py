@@ -29,7 +29,7 @@ def cmd_seed(_args: argparse.Namespace) -> int:
     result = seed(db, get_settings())
     print(_json(result))
     if result.get("status") == "seeded":
-        print(f"\nLogin: recruiter@acme.example / {DEMO_PASSWORD}")
+        print(f"\nLogin: ramworkhub@gmail.com / {DEMO_PASSWORD}")
     return 0
 
 
@@ -39,7 +39,7 @@ def cmd_reset(_args: argparse.Namespace) -> int:
     db.create_all()
     result = seed(db, get_settings())
     print(_json(result))
-    print(f"\nLogin: recruiter@acme.example / {DEMO_PASSWORD}")
+    print(f"\nLogin: ramworkhub@gmail.com / {DEMO_PASSWORD}")
     return 0
 
 

@@ -31,7 +31,7 @@ def login(
     container: Container = Depends(container_dep),
 ) -> dict[str, Any]:
     service = AuthService(container.db, container.settings)
-    principal, token, name = service.login(
+    principal, token, profile = service.login(
         email=payload.email, password=payload.password, org_slug=payload.org_slug
     )
     return {
@@ -40,7 +40,8 @@ def login(
             "id": principal.user_id,
             "org_id": principal.org_id,
             "email": principal.email,
-            "name": name,
+            "name": profile["name"],
+            "designation": profile["designation"],
             "roles": list(principal.roles),
             "permissions": sorted(principal.permissions()),
         },
@@ -48,12 +49,21 @@ def login(
 
 
 @router.get("/auth/me", tags=["auth"])
-def me(principal: Principal = Depends(principal_dep)) -> dict[str, Any]:
+def me(
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    designation = ""
+    with container.db.session() as s:
+        row = s.get(User, principal.user_id)
+        if row is not None:
+            designation = row.designation or ""
     return {
         "id": principal.user_id,
         "org_id": principal.org_id,
         "email": principal.email,
         "name": principal.name,
+        "designation": designation,
         "roles": list(principal.roles),
         "permissions": sorted(principal.permissions()),
     }

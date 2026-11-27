@@ -23,6 +23,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { to: "/interviews", label: "Interviews", icon: "calendar" },
       { to: "/offers", label: "Offers", icon: "dollar" },
       { to: "/communications", label: "Conversations", icon: "message" },
+      { to: "/sourcing", label: "Job boards", icon: "plug" },
     ],
   },
   {

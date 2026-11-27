@@ -11,6 +11,7 @@ export interface User {
   org_id: string;
   email: string;
   name: string;
+  designation?: string;
   roles: Role[];
   permissions: string[];
 }
@@ -269,6 +270,66 @@ export interface AnalyticsSummary {
   }[];
 }
 
+
+export interface ConnectorField {
+  name: string;
+  label: string;
+  type: "text" | "password" | "url" | "select";
+  required: boolean;
+  help?: string;
+  options?: string[];
+}
+
+export interface ConnectorCatalogItem {
+  key: string;
+  display_name: string;
+  vendor: string;
+  access: "partner" | "public" | "internal";
+  capabilities: string[];
+  requires: ConnectorField[];
+  docs_url?: string;
+  notes: string;
+  modes: ("simulated" | "sandbox" | "live")[];
+}
+
+export interface ConnectorState {
+  key: string;
+  display_name: string;
+  mode: string;
+  enabled: boolean;
+  quota_per_day: number;
+  used_today: number;
+  cost_per_profile: number;
+  health: string;
+  last_sync_at?: string;
+  last_test_at?: string;
+  last_test_status?: string;
+  last_error?: string | null;
+  configured: boolean;
+  config: {
+    base_url?: string;
+    partner_id?: string;
+    region?: string;
+    api_key_masked?: string;
+    notes?: string;
+  };
+}
+
+export interface ConnectorTestResult {
+  ok: boolean;
+  latency_ms: number;
+  profiles_found: number;
+  checks: { name: string; status: "pass" | "fail" | "warn"; detail: string }[];
+  sample: { name: string; title: string; location: string }[];
+  error?: string;
+}
+
+export interface FeedbackInput {
+  outcome: "proceed" | "reject" | "hold";
+  scores: { technical: number; communication: number; domain: number };
+  notes?: string;
+}
+
 const TOKEN_KEY = "hiring.token";
 const USER_KEY = "hiring.user";
 
@@ -419,17 +480,7 @@ export const api = {
 
   connectors: () =>
     request<{
-      items: {
-        key: string;
-        display_name: string;
-        mode: string;
-        enabled: boolean;
-        quota_per_day: number;
-        used_today: number;
-        cost_per_profile: number;
-        health: string;
-        last_sync_at?: string;
-      }[];
+      items: ConnectorState[];
       estimated_spend_usd: number;
     }>("/sourcing/connectors"),
   toggleConnector: (key: string, enabled: boolean) =>
@@ -490,6 +541,39 @@ export const api = {
     ),
   updateUser: (id: string, body: { roles?: string[]; is_active?: boolean; full_name?: string }) =>
     request<any>(`/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+
+
+  connectorCatalog: () => request<{ items: ConnectorCatalogItem[] }>("/sourcing/catalog"),
+  configureConnector: (
+    key: string,
+    body: {
+      mode?: string;
+      base_url?: string;
+      api_key?: string;
+      partner_id?: string;
+      region?: string;
+      daily_quota?: number;
+      cost_per_profile?: number;
+      enabled?: boolean;
+      notes?: string;
+    },
+  ) =>
+    request<ConnectorState>(`/sourcing/connectors/${key}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  testConnector: (key: string) =>
+    request<ConnectorTestResult>(`/sourcing/connectors/${key}/test`, { method: "POST" }),
+  syncConnector: (key: string, requisition_id?: string) =>
+    request<{ ok: boolean; profiles_found: number; took_ms: number; message: string }>(
+      `/sourcing/connectors/${key}/sync`,
+      { method: "POST", body: JSON.stringify({ requisition_id }) },
+    ),
+  recordFeedback: (applicationId: string, body: FeedbackInput) =>
+    request<{ status: string; application: Application }>(`/applications/${applicationId}/feedback`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
   flags: () =>
     request<{

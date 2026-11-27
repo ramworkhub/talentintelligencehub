@@ -121,6 +121,12 @@ Decisions and rejected alternatives: `docs/decisions/`.
 - **Accept:** every route renders against live API data with loading, empty, error and permission
   states; RBAC hides what a role cannot do; `docs/ux.md` walked end to end.
 
+### Phase 2.5 — Job-board integration surface (week 3) ✅ this drop
+- Catalog, credential wizard (encrypted at rest), connection probe with sample profiles, activation,
+  manual sync, quota/cost controls, fail-closed live adapters.
+- **Accept:** simulated test + sync work from the UI; live without credentials returns a configuration
+  error and never scrapes; raw keys never leave the API.
+
 ### Phase 2 — Sourcing + matching (weeks 2–4) ✅ this drop (simulated)
 - Simulated Naukri/LinkedIn/Indeed/Internal adapters + corpus + latency/fault injection.
 - Parsing, dedupe, hybrid matching with per-criterion evidence.
@@ -132,7 +138,7 @@ Decisions and rejected alternatives: `docs/decisions/`.
 - Calendar slot search against simulated interviewer calendars; reminders; scorecards.
 - **Accept:** interested candidate books a slot without human input; opt-out blocks all sends.
 
-### Phase 4 — Offers + preboarding (weeks 6–7) ◐ offer lifecycle done, preboarding pending
+### Phase 4 — Offers + preboarding (weeks 6–7) ✅ this drop (offer → release → preboard → hired)
 - Compensation approval chain, offer letter generation, acceptance tracking, joining confirmation.
 - **Accept:** offer requires two approvals; decline reasons captured; joining vs accepted reported.
 

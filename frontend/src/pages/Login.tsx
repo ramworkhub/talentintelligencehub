@@ -3,17 +3,16 @@ import { Navigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { Spinner } from "../components/ui";
 
-const DEMO_PASSWORD = "Passw0rd!demo";
-const DEMO_USERS = [
-  { email: "recruiter@acme.example", label: "Recruiter" },
-  { email: "manager@acme.example", label: "Hiring manager" },
-  { email: "lead@acme.example", label: "TA lead" },
-  { email: "admin@acme.example", label: "Admin" },
-];
+const DEMO_PASSWORD = "password";
+const PRIMARY = {
+  email: "ramworkhub@gmail.com",
+  name: "Ramkee Pothula",
+  designation: "Talent Acquisition Leader",
+};
 
 export function Login() {
   const { user, login } = useAuth();
-  const [email, setEmail] = useState("recruiter@acme.example");
+  const [email, setEmail] = useState(PRIMARY.email);
   const [password, setPassword] = useState(DEMO_PASSWORD);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,7 +99,7 @@ export function Login() {
           <div>
             <h2 className="login-title">Sign in</h2>
             <p className="small muted" style={{ marginTop: 6 }}>
-              Use a demo role to see the same pipeline through different permissions.
+              Sign in to the workspace. Role-aware gates are enforced by the API, not the UI.
             </p>
           </div>
 
@@ -137,23 +136,32 @@ export function Login() {
             {busy ? "Signing in…" : "Sign in"}
           </button>
 
-          <div className="col" style={{ gap: 6, marginTop: 4 }}>
-            <div className="tiny muted-2">Demo accounts · password {DEMO_PASSWORD}</div>
-            <div className="demo-creds">
-              {DEMO_USERS.map((demo) => (
-                <button
-                  type="button"
-                  key={demo.email}
-                  className="demo-chip"
-                  onClick={() => {
-                    setEmail(demo.email);
-                    setPassword(DEMO_PASSWORD);
-                  }}
-                >
-                  {demo.label}
-                </button>
-              ))}
+          <div
+            className="row"
+            style={{
+              gap: 10,
+              marginTop: 6,
+              padding: 10,
+              border: "1px solid var(--border-soft)",
+              borderRadius: 10,
+              background: "var(--surface-2)",
+            }}
+          >
+            <div className="avatar">RP</div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div className="small" style={{ fontWeight: 600 }}>{PRIMARY.name}</div>
+              <div className="tiny muted-2">{PRIMARY.designation}</div>
             </div>
+            <button
+              type="button"
+              className="demo-chip"
+              onClick={() => {
+                setEmail(PRIMARY.email);
+                setPassword(DEMO_PASSWORD);
+              }}
+            >
+              Use my login
+            </button>
           </div>
         </form>
       </div>

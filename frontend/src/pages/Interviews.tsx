@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, type InterviewItem } from "../lib/api";
+import { api, type FeedbackInput, type InterviewItem } from "../lib/api";
 import { useAsync } from "../lib/useAsync";
 import { dateTime, timeAgo } from "../lib/format";
-import { Badge, Card, Drawer, Empty, Loading, StatusBadge } from "../components/ui";
+import { Badge, Card, Drawer, Empty, Loading, StatusBadge, useToast } from "../components/ui";
+import { InterviewFeedbackForm, InterviewFeedbackSummary, feedbackFrom } from "../components/ApplicationDrawer";
 import { EmptyState, FilterChips, PageHeader, StatCard } from "../components/PageKit";
 
 const FILTERS = [
@@ -31,6 +32,36 @@ export function Interviews() {
   const [status, setStatus] = useState("");
   const list = useAsync(() => api.interviews({ status: status || undefined }), [status]);
   const [selected, setSelected] = useState<InterviewItem | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [recorded, setRecorded] = useState<Record<string, FeedbackInput>>({});
+  const toast = useToast();
+
+  const openInterview = (interview: InterviewItem) => {
+    setSelected(interview);
+    setFeedbackError(null);
+  };
+
+  const closeInterview = () => {
+    setSelected(null);
+    setFeedbackError(null);
+  };
+
+  const submitFeedback = async (input: FeedbackInput) => {
+    if (!selected) return;
+    setSaving(true);
+    setFeedbackError(null);
+    try {
+      await api.recordFeedback(selected.application_id, input);
+      setRecorded((current) => ({ ...current, [selected.id]: input }));
+      toast.show(`Feedback recorded — ${input.outcome}`);
+      list.reload();
+    } catch (err) {
+      setFeedbackError(err instanceof Error ? err.message : "Could not record feedback");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const groups = useMemo(() => {
     const map = new Map<string, InterviewItem[]>();
@@ -43,6 +74,8 @@ export function Interviews() {
 
   const scheduled = list.data?.items.filter((item) => item.status === "scheduled").length ?? 0;
   const proposed = list.data?.items.filter((item) => item.status === "proposed").length ?? 0;
+  const selectedFeedback = selected ? recorded[selected.id] ?? selected : null;
+  const selectedIsClosed = selected ? ["cancelled", "no_show"].includes(selected.status) : false;
 
   return (
     <>
@@ -90,10 +123,10 @@ export function Interviews() {
                     <div
                       className="interview-row"
                       key={interview.id}
-                      onClick={() => setSelected(interview)}
+                      onClick={() => openInterview(interview)}
                       role="button"
                       tabIndex={0}
-                      onKeyDown={(event) => event.key === "Enter" && setSelected(interview)}
+                      onKeyDown={(event) => event.key === "Enter" && openInterview(interview)}
                     >
                       <div className="interview-time">
                         {new Date(interview.starts_at).toLocaleTimeString(undefined, {
@@ -137,7 +170,7 @@ export function Interviews() {
 
       <Drawer
         open={Boolean(selected)}
-        onClose={() => setSelected(null)}
+        onClose={closeInterview}
         title={selected?.candidate.name ?? "Interview"}
         subtitle={
           selected ? `${selected.requisition.title} · round ${selected.round_no} · ${selected.mode}` : undefined
@@ -175,12 +208,28 @@ export function Interviews() {
               )}
             </Card>
 
-            <Card title="Feedback" bodyClass="tight">
-              <p className="small muted">
-                {Object.keys(selected.feedback ?? {}).length > 0
-                  ? JSON.stringify(selected.feedback)
-                  : "No scorecard submitted. Interviewer feedback requires a structured 1–5 scorecard before a decision can be recorded."}
-              </p>
+            <Card title="Panel feedback" bodyClass="tight">
+              {feedbackFrom(selectedFeedback) ? (
+                <InterviewFeedbackSummary feedback={selectedFeedback} />
+              ) : selectedIsClosed ? (
+                <p className="small muted-2" style={{ margin: 0 }}>
+                  This interview was {selected.status.replace(/_/g, " ")} — feedback cannot be recorded against it.
+                </p>
+              ) : (
+                <div className="col" style={{ gap: 10 }}>
+                  <p className="small muted" style={{ margin: 0 }}>
+                    No scorecard submitted. A structured 1–5 scorecard is required before a hiring decision can be
+                    recorded — it is captured against application{" "}
+                    <span className="mono">{selected.application_id.slice(-10)}</span>.
+                  </p>
+                  <InterviewFeedbackForm
+                    key={selected.id}
+                    busy={saving}
+                    error={feedbackError}
+                    onSubmit={submitFeedback}
+                  />
+                </div>
+              )}
             </Card>
 
             <div className="row">
@@ -193,6 +242,7 @@ export function Interviews() {
           </>
         )}
       </Drawer>
+      {toast.node}
     </>
   );
 }

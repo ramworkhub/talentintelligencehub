@@ -213,6 +213,7 @@ def interview_out(item: Interview) -> dict[str, Any]:
         "meeting_link": item.meeting_link,
         "status": item.status,
         "feedback": item.feedback or {},
+        "scorecard": item.scorecard or {},
     }
 
 

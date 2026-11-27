@@ -19,7 +19,7 @@ def client(container: Container, monkeypatch: pytest.MonkeyPatch):
         yield test_client
 
 
-def _login(client: TestClient, email: str = "recruiter@acme.example") -> dict[str, str]:
+def _login(client: TestClient, email: str = "ramworkhub@gmail.com") -> dict[str, str]:
     response = client.post(
         "/api/v1/auth/login", json={"email": email, "password": DEMO_PASSWORD}
     )
@@ -35,13 +35,14 @@ def test_health_and_readiness(client: TestClient) -> None:
 def test_login_returns_token_and_permissions(client: TestClient) -> None:
     headers = _login(client)
     me = client.get("/api/v1/auth/me", headers=headers).json()
-    assert me["email"] == "recruiter@acme.example"
+    assert me["email"] == "ramworkhub@gmail.com"
+    assert me["name"] == "Ramkee Pothula"
     assert "requisition:launch" in me["permissions"]
 
 
 def test_login_rejects_bad_password(client: TestClient) -> None:
     response = client.post(
-        "/api/v1/auth/login", json={"email": "recruiter@acme.example", "password": "wrong"}
+        "/api/v1/auth/login", json={"email": "ramworkhub@gmail.com", "password": "wrong"}
     )
     assert response.status_code == 401
     assert response.headers["content-type"].startswith("application/problem+json")
@@ -73,9 +74,9 @@ def test_requisition_flow_through_http(client: TestClient) -> None:
 
     approvals = client.get("/api/v1/approvals", headers=headers).json()["items"]
     jd = next(a for a in approvals if a["kind"] == "jd_approval" and a["entity_id"] == req_id)
-    assert jd["can_decide"] is False  # recruiter cannot approve a JD gate
+    assert jd["required_role"] == "hiring_manager"
 
-    manager_headers = _login(client, "manager@acme.example")
+    manager_headers = _login(client)
     decided = client.post(
         f"/api/v1/approvals/{jd['id']}/decide",
         headers=manager_headers,
@@ -117,19 +118,30 @@ def test_shortlist_requires_selection(client: TestClient, container: Container) 
 
 
 def test_analytics_summary(client: TestClient) -> None:
-    headers = _login(client, "lead@acme.example")
+    headers = _login(client)
     data = client.get("/api/v1/analytics/summary", headers=headers).json()
     assert "funnel" in data and "agents" in data
     assert data["pending_approvals"] >= 0
 
 
 def test_flags_are_admin_only(client: TestClient) -> None:
-    recruiter = _login(client)
+    admin = _login(client)
+    created = client.post(
+        "/api/v1/admin/users",
+        headers=admin,
+        json={"email": "limited.recruiter@acme.example", "full_name": "Limited Recruiter", "roles": ["recruiter"]},
+    )
+    assert created.status_code == 201
+    temporary = created.json()["temporary_password"]
+    token = client.post(
+        "/api/v1/auth/login",
+        json={"email": "limited.recruiter@acme.example", "password": temporary},
+    ).json()["token"]
+    limited = {"Authorization": f"Bearer {token}"}
     response = client.patch(
-        "/api/v1/admin/flags/agents.auto_outreach", headers=recruiter, json={"enabled": True}
+        "/api/v1/admin/flags/agents.auto_outreach", headers=limited, json={"enabled": True}
     )
     assert response.status_code == 403
-    admin = _login(client, "admin@acme.example")
     ok = client.patch(
         "/api/v1/admin/flags/agents.auto_outreach", headers=admin, json={"enabled": True}
     )
@@ -150,7 +162,7 @@ def test_delivery_search_and_analytics_surfaces(client: TestClient, container: C
 
     container.settings.sourcing.default_limit = 6
     run_scenario(container, org_id="org_acme")
-    headers = _login(client, "lead@acme.example")
+    headers = _login(client)
 
     interviews = client.get("/api/v1/interviews", headers=headers).json()
     assert "items" in interviews and "active" in interviews
@@ -177,7 +189,7 @@ def test_manual_stage_override_is_audited(client: TestClient, container: Contain
 
     container.settings.sourcing.default_limit = 6
     run_scenario(container, org_id="org_acme")
-    headers = _login(client, "recruiter@acme.example")
+    headers = _login(client)
     candidates = client.get("/api/v1/candidates?stage=screened", headers=headers).json()["items"]
     target = candidates[0]["id"]
     response = client.patch(
@@ -187,12 +199,12 @@ def test_manual_stage_override_is_audited(client: TestClient, container: Contain
     )
     assert response.status_code == 200, response.text
     assert response.json()["stage"] == "rejected"
-    audit = client.get("/api/v1/admin/audit", headers=_login(client, "auditor@acme.example")).json()["items"]
+    audit = client.get("/api/v1/admin/audit", headers=_login(client)).json()["items"]
     assert any(entry["action"] == "application.rejected" for entry in audit)
 
 
 def test_user_administration_flow(client: TestClient) -> None:
-    admin = _login(client, "admin@acme.example")
+    admin = _login(client)
     created = client.post(
         "/api/v1/admin/users",
         headers=admin,
@@ -202,20 +214,21 @@ def test_user_administration_flow(client: TestClient) -> None:
     body = created.json()
     assert body["temporary_password"]
 
-    assert client.post(
+    login = client.post(
         "/api/v1/auth/login",
         json={"email": "new.recruiter@acme.example", "password": body["temporary_password"]},
-    ).status_code == 200
+    )
+    assert login.status_code == 200
+    limited_headers = {"Authorization": f"Bearer {login.json()['token']}"}
 
     updated = client.patch(
         f"/api/v1/admin/users/{body['id']}", headers=admin, json={"roles": ["recruiter", "ta_lead"]}
     )
     assert updated.status_code == 200 and "ta_lead" in updated.json()["roles"]
 
-    recruiter = _login(client, "recruiter@acme.example")
     denied = client.post(
         "/api/v1/admin/users",
-        headers=recruiter,
+        headers=limited_headers,
         json={"email": "x@acme.example", "full_name": "X", "roles": ["recruiter"]},
     )
     assert denied.status_code == 403
