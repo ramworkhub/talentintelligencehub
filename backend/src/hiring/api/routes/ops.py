@@ -99,6 +99,13 @@ class ConnectorConfigureRequest(BaseModel):
     api_key: str | None = None
     partner_id: str | None = None
     region: str | None = None
+    client_id: str | None = None
+    client_secret: str | None = None
+    refresh_token: str | None = None
+    access_token: str | None = None
+    api_version: str | None = None
+    token_url: str | None = None
+    search_path: str | None = None
     daily_quota: int | None = Field(None, ge=0, le=1_000_000)
     cost_per_profile: float | None = Field(None, ge=0, le=10_000)
     enabled: bool | None = None
@@ -121,6 +128,13 @@ def configure_connector(
         api_key=payload.api_key,
         partner_id=payload.partner_id,
         region=payload.region,
+        client_id=payload.client_id,
+        client_secret=payload.client_secret,
+        refresh_token=payload.refresh_token,
+        access_token=payload.access_token,
+        api_version=payload.api_version,
+        token_url=payload.token_url,
+        search_path=payload.search_path,
         daily_quota=payload.daily_quota,
         cost_per_profile=payload.cost_per_profile,
         enabled=payload.enabled,
@@ -142,6 +156,16 @@ def toggle_connector(
     principal: Principal = Depends(principal_dep),
 ) -> dict[str, Any]:
     return _connectors(container).set_enabled(principal, key, payload.enabled, ip=_ip(request))
+
+
+@router.get("/sourcing/connectors/{key}/readiness", tags=["sourcing"])
+def connector_readiness(
+    key: str,
+    mode: str | None = Query(None, description="Evaluate readiness for an unsaved mode"),
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    return _connectors(container).readiness(principal, key, mode_override=mode)
 
 
 @router.post("/sourcing/connectors/{key}/test", tags=["sourcing"])

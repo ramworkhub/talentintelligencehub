@@ -113,6 +113,21 @@ Measured run: probe `ok` in 84 ms, 12 profiles attributed to `naukri` over HTTP,
 0 failures. The script approves gates as Ramkee, injects replies, records scorecards and prints the
 gateway's own call counters as evidence.
 
+### LinkedIn readiness
+
+LinkedIn is prepared as a **partner-API adapter** (OAuth 2.0, pagination, `LinkedIn-Version`,
+Recorded sandbox fixtures, fail-closed errors). Put credentials in `backend/.env.linkedin`
+(git-ignored) and run:
+
+```bash
+.venv/Scripts/python.exe tools/linkedin_check.py --sandbox --pipeline   # rehearsal, no credentials
+.venv/Scripts/python.exe tools/linkedin_check.py --live                 # readiness + probe + activate
+.venv/Scripts/python.exe tools/linkedin_check.py --live --pipeline      # source -> shortlist
+```
+
+`GET /sourcing/connectors/linkedin/readiness` returns the go-live checklist. Full runbook:
+[`docs/linkedin-integration.md`](docs/linkedin-integration.md). Secrets never go in chat or git.
+
 ## 3. What is real and what is simulated
 
 | Capability | In this build | Going live |

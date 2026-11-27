@@ -88,6 +88,42 @@ _PARTNER_ID = ConnectorField(
     required=False,
     help="Contract or app id issued with your partner agreement, if the vendor requires one.",
 )
+_CLIENT_ID = ConnectorField(
+    name="client_id",
+    label="OAuth client ID",
+    type="text",
+    required=True,
+    help="Issued with the LinkedIn developer app that has Talent API access.",
+)
+_CLIENT_SECRET = ConnectorField(
+    name="client_secret",
+    label="OAuth client secret",
+    type="password",
+    required=True,
+    help="Stored encrypted; only the last four characters are shown. Never commit it.",
+)
+_REFRESH_TOKEN = ConnectorField(
+    name="refresh_token",
+    label="Refresh token (preferred)",
+    type="password",
+    required=False,
+    help="Long-lived member/app token. When present it is used before client credentials.",
+)
+_BASE_URL_OPTIONAL = ConnectorField(
+    name="base_url",
+    label="API base URL",
+    type="url",
+    required=False,
+    help="Defaults to https://api.linkedin.com; override only if your contract specifies a gateway.",
+)
+_API_VERSION = ConnectorField(
+    name="api_version",
+    label="LinkedIn-Version",
+    type="select",
+    required=False,
+    help="Versioned API header (YYYYMM). Confirm the version enabled for your app.",
+    options=("202601", "202512", "202506"),
+)
 _REGION = ConnectorField(
     name="region",
     label="Region",
@@ -120,13 +156,16 @@ CATALOG: dict[str, CatalogEntry] = {
         vendor="LinkedIn (Microsoft)",
         access="partner",
         capabilities=("search", "profile_details"),
-        requires=(_BASE_URL, _API_KEY, _PARTNER_ID, _REGION),
+        requires=(_CLIENT_ID, _CLIENT_SECRET, _REFRESH_TOKEN, _API_VERSION, _BASE_URL_OPTIONAL, _PARTNER_ID),
         docs_url="https://learn.microsoft.com/en-us/linkedin/talent/",
         notes=(
             "LinkedIn Talent Solutions APIs are partner-only and must be enabled for your "
-            "organization by LinkedIn. Without approved base_url and api_key the connector is "
-            "fail-closed; scraping LinkedIn profiles violates its terms of service. Simulated mode "
-            "uses the synthetic corpus."
+            "organisation. This connector authenticates with OAuth 2.0 (refresh token first, then "
+            "client credentials) and reads a configurable search path; confirm the exact endpoint "
+            "and LinkedIn-Version in your partner documentation. Search results usually omit email: "
+            "contact outcomes need the Contact Info capability. Without credentials the connector "
+            "is fail-closed: no scraping or browser automation is ever performed. Sandbox mode "
+            "replays recorded LinkedIn-shaped fixtures."
         ),
         modes=("simulated", "sandbox", "live"),
     ),

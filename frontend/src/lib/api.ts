@@ -311,8 +311,29 @@ export interface ConnectorState {
     partner_id?: string;
     region?: string;
     api_key_masked?: string;
+    client_id?: string;
+    client_secret_masked?: string;
+    refresh_token_masked?: string;
+    access_token_masked?: string;
+    api_version?: string;
+    token_url?: string;
+    search_path?: string;
     notes?: string;
   };
+}
+
+export interface ConnectorReadiness {
+  key: string;
+  display_name: string;
+  mode: string;
+  ready: boolean;
+  checks: { name: string; status: "pass" | "warn" | "fail"; detail: string }[];
+  failures: string[];
+  warnings: number;
+  next_actions: string[];
+  last_test_at?: string | null;
+  last_test_status?: string;
+  last_error?: string | null;
 }
 
 export interface ConnectorTestResult {
@@ -552,6 +573,13 @@ export const api = {
       api_key?: string;
       partner_id?: string;
       region?: string;
+      client_id?: string;
+      client_secret?: string;
+      refresh_token?: string;
+      access_token?: string;
+      api_version?: string;
+      token_url?: string;
+      search_path?: string;
       daily_quota?: number;
       cost_per_profile?: number;
       enabled?: boolean;
@@ -562,6 +590,10 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
+  connectorReadiness: (key: string, mode?: string) =>
+    request<ConnectorReadiness>(
+      `/sourcing/connectors/${key}/readiness${mode ? `?mode=${encodeURIComponent(mode)}` : ""}`,
+    ),
   testConnector: (key: string) =>
     request<ConnectorTestResult>(`/sourcing/connectors/${key}/test`, { method: "POST" }),
   syncConnector: (key: string, requisition_id?: string) =>

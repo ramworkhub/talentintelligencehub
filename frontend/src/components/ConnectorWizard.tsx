@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   api,
   type ConnectorCatalogItem,
   type ConnectorField,
+  type ConnectorReadiness,
   type ConnectorState,
   type ConnectorTestResult,
 } from "../lib/api";
@@ -13,7 +14,19 @@ type ConfigureBody = Parameters<typeof api.configureConnector>[1];
 
 const FALLBACK_MODES = ["simulated", "sandbox", "live"];
 /** Field names this UI can submit; the rest of `catalog.requires` is surfaced read-only. */
-const MAPPABLE_FIELDS = new Set(["base_url", "api_key", "partner_id", "region"]);
+const MAPPABLE_FIELDS = new Set([
+  "base_url",
+  "api_key",
+  "partner_id",
+  "region",
+  "client_id",
+  "client_secret",
+  "refresh_token",
+  "access_token",
+  "api_version",
+  "token_url",
+  "search_path",
+]);
 
 const STEPS = [
   { id: 1, label: "Access", hint: "mode & credentials" },
@@ -110,7 +123,10 @@ export function ConnectorWizard({
 }) {
   const fields = catalog?.requires ?? [];
   const modes = catalog && catalog.modes.length > 0 ? catalog.modes : FALLBACK_MODES;
-  const existingKey = connector.config?.api_key_masked;
+  const savedConfig = (connector.config ?? {}) as Record<string, string | undefined>;
+  const existingKey = savedConfig.api_key_masked;
+  const secretMask = (name: string) =>
+    name === "api_key" ? existingKey : savedConfig[`${name}_masked`];
 
   const [step, setStep] = useState<number>(1);
   const [maxStep, setMaxStep] = useState<number>(1);
@@ -121,19 +137,8 @@ export function ConnectorWizard({
   const [values, setValues] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {};
     for (const field of fields) {
-      if (field.name === "api_key") {
-        initial[field.name] = "";
-        continue;
-      }
-      const existing =
-        field.name === "base_url"
-          ? connector.config?.base_url
-          : field.name === "partner_id"
-            ? connector.config?.partner_id
-            : field.name === "region"
-              ? connector.config?.region
-              : "";
-      initial[field.name] = existing ?? "";
+      // Secrets are never sent back by the API; leave blank to keep the stored value.
+      initial[field.name] = field.type === "password" ? "" : savedConfig[field.name] ?? "";
     }
     return initial;
   });
@@ -142,6 +147,22 @@ export function ConnectorWizard({
   const [testResult, setTestResult] = useState<ConnectorTestResult | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
   const [testPassed, setTestPassed] = useState(false);
+  const [readiness, setReadiness] = useState<ConnectorReadiness | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .connectorReadiness(connector.key, mode)
+      .then((value) => {
+        if (alive) setReadiness(value);
+      })
+      .catch(() => {
+        /* readiness is advisory; the wizard still works without it */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [connector.key, mode]);
 
   /** Any change to the configuration invalidates the test evidence collected for it. */
   const invalidateTest = () => {
@@ -160,7 +181,7 @@ export function ConnectorWizard({
   const missing = fields.filter((field) => {
     if (mode === "simulated") return false;  // simulated mode needs no credentials
     if (!field.required || !MAPPABLE_FIELDS.has(field.name)) return false;
-    if (field.name === "api_key" && existingKey) return false;
+    if (field.type === "password" && secretMask(field.name)) return false;
     return !values[field.name]?.trim();
   });
   const unmappable = fields.filter((field) => !MAPPABLE_FIELDS.has(field.name));
@@ -172,14 +193,12 @@ export function ConnectorWizard({
 
   const baseBody = (): ConfigureBody => {
     const body: ConfigureBody = { mode, notes: notes.trim() };
-    const baseUrl = values.base_url?.trim();
-    const partnerId = values.partner_id?.trim();
-    const region = values.region?.trim();
-    const apiKey = values.api_key?.trim();
-    if (baseUrl) body.base_url = baseUrl;
-    if (partnerId) body.partner_id = partnerId;
-    if (region) body.region = region;
-    if (apiKey) body.api_key = apiKey;
+    for (const field of fields) {
+      if (!MAPPABLE_FIELDS.has(field.name)) continue;
+      const value = values[field.name]?.trim();
+      if (!value) continue;
+      (body as Record<string, unknown>)[field.name] = value;
+    }
     return body;
   };
 
@@ -409,17 +428,35 @@ export function ConnectorWizard({
             </div>
           )}
 
-          {mode === "simulated" && (
+          {readiness && readiness.checks.length > 0 && (
             <div className="callout info" role="note">
-              <Icon name="shield" size={15} />
+              <Icon name={readiness.ready ? "check" : "shield"} size={15} />
               <div>
-                Simulated mode uses the built-in synthetic corpus — no base URL or API key is required. Switch the
-                mode to sandbox or live to enter vendor credentials.
+                <strong>Go-live readiness:</strong>{" "}
+                {readiness.ready
+                  ? "no blocking gaps for this mode"
+                  : `${readiness.failures.length} blocking gap${readiness.failures.length === 1 ? "" : "s"}: ${readiness.failures.join(", ")}`}
+                <span className="tiny muted-2" style={{ display: "block", marginTop: 4 }}>
+                  {readiness.checks
+                    .map((check) => `${check.status === "pass" ? "✓" : check.status === "warn" ? "!" : "✕"} ${check.name}`)
+                    .join(" · ")}
+                </span>
               </div>
             </div>
           )}
 
-          {fields.length > 0 && mode !== "simulated" && (
+          {mode !== "live" && (
+            <div className="callout info" role="note">
+              <Icon name="shield" size={15} />
+              <div>
+                {mode === "sandbox"
+                  ? "Sandbox replays recorded LinkedIn-shaped fixtures through the production mapping — no credentials required. Switch to live to enter them."
+                  : "Simulated mode uses the built-in synthetic corpus — no credentials are required. Switch to sandbox or live to enter vendor credentials."}
+              </div>
+            </div>
+          )}
+
+          {fields.length > 0 && mode === "live" && (
             <div className="form-grid">
               {fields
                 .filter((field) => MAPPABLE_FIELDS.has(field.name))
@@ -429,8 +466,8 @@ export function ConnectorWizard({
                     field={field}
                     value={values[field.name] ?? ""}
                     placeholder={
-                      field.name === "api_key" && existingKey
-                        ? `Saved: ${existingKey} — leave blank to keep`
+                      field.type === "password" && secretMask(field.name)
+                        ? `Saved: ${secretMask(field.name)} — leave blank to keep`
                         : undefined
                     }
                     onChange={(value) => setValue(field.name, value)}

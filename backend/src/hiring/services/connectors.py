@@ -16,6 +16,8 @@ from hiring.integrations.catalog import catalog_items, get_entry, known_keys
 from hiring.integrations.factory import IntegrationRegistry
 from hiring.integrations.live import HttpSourceAdapter
 from hiring.integrations.ports import SearchQuery, SourceAdapter
+from hiring.integrations.providers.linkedin import LinkedInSourceAdapter, readiness_checks
+from hiring.integrations.providers.sandbox import LinkedInSandboxAdapter
 from hiring.integrations.sim.adapters import SimulatedSourceAdapter
 from hiring.services import audit
 
@@ -113,6 +115,15 @@ class ConnectorService:
     def _api_key(self, row: SourceConnector) -> str:
         return self._cipher.decrypt((row.config or {}).get("api_key_enc")) or ""
 
+    def _secret(self, row: SourceConnector, name: str) -> str:
+        return self._cipher.decrypt((row.config or {}).get(f"{name}_enc")) or ""
+
+    def _masked_secret(self, row: SourceConnector, name: str) -> str:
+        value = self._secret(row, name)
+        if not value:
+            return ""
+        return f"****{value[-4:]}" if len(value) >= 8 else "****"
+
     def _masked(self, row: SourceConnector) -> str:
         config = row.config or {}
         last4 = config.get("api_key_last4")
@@ -125,6 +136,14 @@ class ConnectorService:
         if (row.mode or "simulated") == "simulated":
             return True
         config = row.config or {}
+        if row.key == "linkedin":
+            if (row.mode or "") == "sandbox":
+                return True
+            if (row.mode or "") == "live":
+                return bool(
+                    self._secret(row, "access_token")
+                    or (config.get("client_id") and self._secret(row, "client_secret"))
+                )
         return bool(config.get("base_url") and self._api_key(row))
 
     def _adapter_for(self, row: SourceConnector, *, require_enabled: bool = True) -> SourceAdapter:
@@ -134,6 +153,21 @@ class ConnectorService:
             )
         config = row.config or {}
         mode = row.mode or "simulated"
+        if row.key == "linkedin":
+            if mode == "sandbox":
+                return LinkedInSandboxAdapter(cost_per_profile=float(row.cost_per_profile or 0))
+            return LinkedInSourceAdapter(
+                base_url=str(config.get("base_url") or ""),
+                client_id=str(config.get("client_id") or ""),
+                client_secret=self._secret(row, "client_secret"),
+                refresh_token=self._secret(row, "refresh_token"),
+                access_token=self._secret(row, "access_token"),
+                token_url=str(config.get("token_url") or ""),
+                search_path=str(config.get("search_path") or ""),
+                api_version=str(config.get("api_version") or ""),
+                mode=mode,
+                cost_per_profile=float(row.cost_per_profile or 0),
+            )
         if mode in _HTTP_MODES:
             return HttpSourceAdapter(
                 row.key,
@@ -159,6 +193,14 @@ class ConnectorService:
                 "region": str(config.get("region") or ""),
                 "notes": str(config.get("notes") or ""),
                 "api_key": self._api_key(row),
+                "client_id": str(config.get("client_id") or ""),
+                "client_secret": self._secret(row, "client_secret"),
+                "refresh_token": self._secret(row, "refresh_token"),
+                "access_token": self._secret(row, "access_token"),
+                "api_version": str(config.get("api_version") or ""),
+                "token_url": str(config.get("token_url") or ""),
+                "search_path": str(config.get("search_path") or ""),
+                "cost_per_profile": float(row.cost_per_profile or 0),
             },
             enabled=row.enabled,
         )
@@ -182,6 +224,13 @@ class ConnectorService:
                 "partner_id": config.get("partner_id", ""),
                 "region": config.get("region", ""),
                 "api_key_masked": self._masked(row),
+                "client_id": config.get("client_id", ""),
+                "client_secret_masked": self._masked_secret(row, "client_secret"),
+                "refresh_token_masked": self._masked_secret(row, "refresh_token"),
+                "access_token_masked": self._masked_secret(row, "access_token"),
+                "api_version": config.get("api_version", ""),
+                "token_url": config.get("token_url", ""),
+                "search_path": config.get("search_path", ""),
                 "notes": config.get("notes", ""),
             },
             "last_test_at": row.last_test_at.isoformat() if row.last_test_at else None,
@@ -201,7 +250,84 @@ class ConnectorService:
             "region": (row.config or {}).get("region", ""),
             "notes": (row.config or {}).get("notes", ""),
             "api_key_masked": self._masked(row),
+            "client_id": (row.config or {}).get("client_id", ""),
+            "client_secret_masked": self._masked_secret(row, "client_secret"),
+            "refresh_token_masked": self._masked_secret(row, "refresh_token"),
+            "access_token_masked": self._masked_secret(row, "access_token"),
+            "api_version": (row.config or {}).get("api_version", ""),
+            "token_url": (row.config or {}).get("token_url", ""),
+            "search_path": (row.config or {}).get("search_path", ""),
         }
+
+    # ------------------------------------------------------------------ readiness
+    def readiness(self, principal: Principal, key: str, *, mode_override: str | None = None) -> dict[str, Any]:
+        """Static go-live checklist. Never performs a network call — probe with /test."""
+        principal.require("requisition:read")
+        entry = get_entry(key)
+        if entry is None:
+            raise NotFound(f"connector {key} not found")
+        with self._db.session() as session:
+            row = self._row(session, principal.org_id, key)
+            config = dict(row.config or {})
+            mode = mode_override if mode_override in _MODES else (row.mode or "simulated")
+            if key == "linkedin":
+                checks = readiness_checks(
+                    config=config,
+                    mode=mode,
+                    has_secret=bool(self._secret(row, "client_secret")),
+                    has_refresh=bool(self._secret(row, "refresh_token") or self._secret(row, "access_token")),
+                )
+            else:
+                checks = [
+                    {
+                        "name": "mode",
+                        "status": "pass" if mode == "simulated" else "warn",
+                        "detail": f"{mode} mode",
+                    },
+                    {
+                        "name": "base url",
+                        "status": "pass" if config.get("base_url") else ("warn" if mode == "simulated" else "fail"),
+                        "detail": config.get("base_url") or "not set",
+                    },
+                    {
+                        "name": "api key",
+                        "status": "pass" if self._api_key(row) else ("warn" if mode == "simulated" else "fail"),
+                        "detail": self._masked(row) or "not set",
+                    },
+                ]
+            failures = [check for check in checks if check["status"] == "fail"]
+            warnings = len([check for check in checks if check["status"] == "warn"])
+            configured = (
+                True
+                if mode in ("simulated", "sandbox")
+                else bool(
+                    self._secret(row, "access_token")
+                    or ((row.config or {}).get("client_id") and self._secret(row, "client_secret"))
+                )
+                if key == "linkedin"
+                else bool((row.config or {}).get("base_url") and self._api_key(row))
+            )
+            ready = not failures and configured
+            next_actions: list[str] = []
+            if mode == "simulated":
+                next_actions.append("Switch the mode to sandbox to rehearse with recorded LinkedIn data")
+            for check in failures:
+                next_actions.append(f"Provide {check['name']}")
+            if mode == "live" and not failures:
+                next_actions.append("Run the connection test, then activate")
+            return {
+                "key": key,
+                "display_name": entry.display_name,
+                "mode": mode,
+                "ready": ready,
+                "checks": checks,
+                "failures": [check["name"] for check in failures],
+                "warnings": warnings,
+                "next_actions": next_actions,
+                "last_test_at": row.last_test_at.isoformat() if row.last_test_at else None,
+                "last_test_status": row.last_test_status or "untested",
+                "last_error": row.last_error,
+            }
 
     # ------------------------------------------------------------------ public API
     def catalog(self, principal: Principal) -> dict[str, Any]:
@@ -225,6 +351,13 @@ class ConnectorService:
         api_key: str | None = None,
         partner_id: str | None = None,
         region: str | None = None,
+        client_id: str | None = None,
+        client_secret: str | None = None,
+        refresh_token: str | None = None,
+        access_token: str | None = None,
+        api_version: str | None = None,
+        token_url: str | None = None,
+        search_path: str | None = None,
         daily_quota: int | None = None,
         cost_per_profile: float | None = None,
         enabled: bool | None = None,
@@ -269,6 +402,23 @@ class ConnectorService:
                 config["region"] = region.strip()
             if notes is not None:
                 config["notes"] = notes.strip()[:500]
+            if client_id is not None:
+                config["client_id"] = client_id.strip()
+            if api_version is not None:
+                config["api_version"] = api_version.strip()
+            if token_url is not None:
+                config["token_url"] = token_url.strip()
+            if search_path is not None:
+                config["search_path"] = search_path.strip()
+            for name, value in (
+                ("client_secret", client_secret),
+                ("refresh_token", refresh_token),
+                ("access_token", access_token),
+            ):
+                if value and value.strip():
+                    secret = value.strip()
+                    config[f"{name}_enc"] = self._cipher.encrypt(secret)
+                    config[f"{name}_last4"] = secret[-4:] if len(secret) >= 8 else ""
             if api_key and api_key.strip():
                 secret = api_key.strip()
                 config["api_key_enc"] = self._cipher.encrypt(secret)

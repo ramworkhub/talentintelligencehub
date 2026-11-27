@@ -9,6 +9,8 @@ from hiring.integrations.catalog import known_keys as catalog_keys
 from hiring.integrations.llm import build_llm
 from hiring.integrations.live import HttpSourceAdapter, LiveCalendar, LiveMessaging
 from hiring.integrations.ports import CalendarPort, MessagingPort, SourceAdapter
+from hiring.integrations.providers.linkedin import LinkedInSourceAdapter
+from hiring.integrations.providers.sandbox import LinkedInSandboxAdapter
 from hiring.integrations.sim.adapters import SimulatedCalendar, SimulatedMessaging, SimulatedSourceAdapter
 
 _HTTP_MODES = frozenset({"live", "sandbox"})
@@ -45,6 +47,21 @@ class IntegrationRegistry:
         self._llm = build_llm(settings.llm)
 
     def _build_source(self, key: str, mode: str, config: dict[str, Any]) -> SourceAdapter:
+        if key == "linkedin" and mode == "sandbox":
+            return LinkedInSandboxAdapter(cost_per_profile=float(config.get("cost_per_profile") or 0))
+        if key == "linkedin" and mode == "live":
+            return LinkedInSourceAdapter(
+                base_url=str(config.get("base_url") or ""),
+                client_id=str(config.get("client_id") or ""),
+                client_secret=str(config.get("client_secret") or ""),
+                refresh_token=str(config.get("refresh_token") or ""),
+                access_token=str(config.get("access_token") or ""),
+                token_url=str(config.get("token_url") or "") or "https://www.linkedin.com/oauth/v2/accessToken",
+                search_path=str(config.get("search_path") or "") or "/v2/talentSearch",
+                api_version=str(config.get("api_version") or "") or "202601",
+                mode=mode,
+                cost_per_profile=float(config.get("cost_per_profile") or 0),
+            )
         if mode in _HTTP_MODES:
             return HttpSourceAdapter(
                 key,
