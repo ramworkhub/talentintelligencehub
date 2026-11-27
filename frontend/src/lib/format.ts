@@ -44,6 +44,7 @@ export const STAGES = [
   "responded",
   "interview",
   "offer",
+  "hired",
 ] as const;
 
 export const STAGE_LABEL: Record<string, string> = {

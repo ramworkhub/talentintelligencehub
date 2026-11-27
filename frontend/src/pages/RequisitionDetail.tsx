@@ -53,7 +53,9 @@ export function RequisitionDetail() {
     const map: Record<string, Application[]> = {};
     STAGES.forEach((stage) => (map[stage] = []));
     applications.forEach((app) => {
-      const key = app.stage === "approved" || app.shortlisted ? "approved" : app.stage;
+      // `shortlisted` stays true after a candidate advances; only screened candidates belong in
+      // the approved bucket. Stage is the source of truth for everything past that point.
+      const key = app.stage === "screened" && app.shortlisted ? "approved" : app.stage;
       if (map[key]) map[key].push(app);
     });
     Object.values(map).forEach((list) => list.sort((a, b) => (b.match_score ?? 0) - (a.match_score ?? 0)));
@@ -140,7 +142,7 @@ export function RequisitionDetail() {
             value={applications.length}
             foot={Object.entries(detail.data.sourcing).map(([key, count]) => `${key} ${count}`).join(" · ") || "no channel data"}
           />
-          <StatCard label="Shortlisted" value={applications.filter((app) => app.shortlisted).length} foot="human-approved to contact" />
+          <StatCard label="Shortlisted" value={(grouped["approved"] ?? []).length} foot="human-approved, not yet contacted" />
           <StatCard
             label="In conversation"
             value={applications.filter((app) => ["contacted", "responded", "interview"].includes(app.stage)).length}

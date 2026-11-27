@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import select
+from datetime import UTC, datetime
+
+from sqlalchemy import func, select
 
 from hiring.core.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from hiring.core.security import APPROVAL_ROLES, Principal
@@ -12,6 +14,7 @@ from hiring.domain.models import (
     Application,
     Approval,
     Candidate,
+    Offer,
     Requisition,
     WorkflowRun,
 )
@@ -76,6 +79,22 @@ class ApprovalService:
             if payload_hash(approval.payload or {}) != approval.payload_hash:
                 raise Conflict("approval payload changed since it was raised; re-request approval")
 
+            if approval.kind == "offer_approval" and approved:
+                application = s.get(Application, approval.entity_id)
+                requisition = s.get(Requisition, application.requisition_id) if application else None
+                if requisition is not None:
+                    released = s.scalar(
+                        select(func.count())
+                        .select_from(Offer)
+                        .join(Application, Offer.application_id == Application.id)
+                        .where(
+                            Application.requisition_id == requisition.id,
+                            Offer.status == "released",
+                        )
+                    ) or 0
+                    if released >= max(1, requisition.positions):
+                        raise Conflict("headcount filled — no positions remain to release this offer")
+
             if approval.kind == "shortlist_approval" and approved:
                 valid = {c["application_id"] for c in (approval.payload or {}).get("candidates", [])}
                 selected = decision.get("selected") or []
@@ -105,6 +124,8 @@ class ApprovalService:
             note=note,
             decision=decision,
         )
+        if approval.kind == "offer_approval" and approved:
+            self._enforce_headcount(principal.org_id, approval.entity_id)
 
         self._sync_requisition_status(subject, approved=approved, decision=decision)
         with self._db.session() as s:
@@ -129,6 +150,65 @@ class ApprovalService:
                 req.status = RequisitionStatus.OUTREACH
             elif kind == "offer_approval":
                 req.status = RequisitionStatus.OUTREACH
+
+    def _enforce_headcount(self, org_id: str, application_id: str) -> None:
+        """Close the requisition once every position is filled and withdraw the rest.
+
+        Offers are drafted in parallel, so several can be released before anyone notices the seat
+        count. Releasing the offer that fills the last seat must end the remaining runs rather
+        than hire beyond the approved headcount.
+        """
+        cancel_ids: list[str] = []
+        with self._db.session() as s:
+            application = s.get(Application, application_id)
+            if application is None:
+                return
+            requisition = s.get(Requisition, application.requisition_id)
+            if requisition is None:
+                return
+            hired = s.scalar(
+                select(func.count())
+                .select_from(Application)
+                .where(
+                    Application.requisition_id == requisition.id,
+                    Application.stage == "hired",
+                    Application.org_id == org_id,
+                )
+            ) or 0
+            if hired < max(1, requisition.positions) or requisition.status == RequisitionStatus.CLOSED:
+                return
+            requisition.status = RequisitionStatus.CLOSED
+            requisition.closed_at = datetime.now(UTC)
+            stale = list(
+                s.scalars(
+                    select(Application).where(
+                        Application.requisition_id == requisition.id,
+                        Application.stage.notin_(("hired", "rejected")),
+                    )
+                )
+            )
+            for other in stale:
+                other.stage = "rejected"
+                other.outcome = "headcount_filled"
+            stale_ids = [other.id for other in stale]
+            if stale_ids:
+                cancel_ids = [
+                    run.id
+                    for run in s.scalars(
+                        select(WorkflowRun).where(
+                            WorkflowRun.subject_type == "application",
+                            WorkflowRun.subject_id.in_(stale_ids),
+                            WorkflowRun.status.in_(
+                                ("queued", "running", "waiting_approval", "waiting_signal", "paused_budget")
+                            ),
+                        )
+                    )
+                ]
+        for run_id in cancel_ids:
+            try:
+                self._orchestrator.cancel(run_id, reason="headcount filled")
+            except Exception:  # noqa: BLE001 - enforcement must not fail the approval
+                pass
 
     def _enrich(self, session: Any, principal: Principal, approval: Approval) -> dict[str, Any]:
         data = approval_out(approval)

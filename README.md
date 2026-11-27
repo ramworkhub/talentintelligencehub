@@ -91,6 +91,28 @@ A second organisation (`Globex`) exists to prove tenant isolation; only the prim
 
 ---
 
+### Live connector check (no vendor contract required)
+
+`tools/partner_gateway.py` implements the documented partner contract locally (bearer auth,
+`POST /search`, `GET /health`) so the **live** path can be exercised without a commercial agreement.
+It is a test double, not a scraper.
+
+```bash
+# 1. gateway (port 8020)
+cd backend && PYTHONPATH=src ../.venv/Scripts/python.exe ../tools/partner_gateway.py
+
+# 2. API + UI in another shell
+cd backend && PYTHONPATH=src ../.venv/Scripts/python.exe -m hiring.cli serve --port 8010
+
+# 3. drive a full hire through the live connector
+.venv/Scripts/python.exe tools/live_lifecycle_check.py
+```
+
+Measured run: probe `ok` in 84 ms, 12 profiles attributed to `naukri` over HTTP, 23 applications,
+**2 hired for 2 positions**, requisition `closed`, 26 completed runs + 1 cancelled (headcount),
+0 failures. The script approves gates as Ramkee, injects replies, records scorecards and prints the
+gateway's own call counters as evidence.
+
 ## 3. What is real and what is simulated
 
 | Capability | In this build | Going live |

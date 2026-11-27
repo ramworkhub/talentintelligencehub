@@ -10,8 +10,8 @@ from hiring.core.clock import Clock
 from hiring.core.config import Settings
 from hiring.core.logging import get_logger
 from hiring.db import Database
-from hiring.domain.enums import ApprovalStatus, RunStatus
-from hiring.domain.models import Approval, WorkflowEvent, WorkflowRun
+from hiring.domain.enums import ApprovalStatus, RequisitionStatus, RunStatus
+from hiring.domain.models import Approval, Application, Offer, Requisition, WorkflowEvent, WorkflowRun
 from hiring.orchestration.engine import Orchestrator
 
 logger = get_logger("hiring.scheduler")
@@ -112,7 +112,84 @@ class Scheduler:
                         run.lock_expires_at = None
 
         self._escalate_approvals()
+        self._reconcile_headcount()
         return claimed
+
+    def _reconcile_headcount(self) -> None:
+        """Close filled requisitions and withdraw in-flight candidates.
+
+        Offers are drafted in parallel, so more offers can be released than the approved seat count.
+        Releasing the offer that fills the last seat closes the requisition and cancels the remaining
+        candidate runs instead of hiring past headcount.
+        """
+        now = self._clock.now()
+        cancel_ids: list[str] = []
+        with self._db.session() as s:
+            requisitions = list(
+                s.scalars(
+                    select(Requisition).where(
+                        Requisition.status != RequisitionStatus.CLOSED,
+                        Requisition.positions > 0,
+                    )
+                )
+            )
+            for requisition in requisitions:
+                released = s.scalar(
+                    select(func.count())
+                    .select_from(Offer)
+                    .join(Application, Offer.application_id == Application.id)
+                    .where(
+                        Application.requisition_id == requisition.id,
+                        Offer.status == "released",
+                    )
+                ) or 0
+                if released < max(1, requisition.positions):
+                    continue
+                requisition.status = RequisitionStatus.CLOSED
+                requisition.closed_at = now
+                stale = [
+                    application
+                    for application in s.scalars(
+                        select(Application).where(
+                            Application.requisition_id == requisition.id,
+                            Application.stage.notin_(("hired", "rejected")),
+                        )
+                    )
+                    if s.scalar(
+                        select(func.count())
+                        .select_from(Offer)
+                        .where(
+                            Offer.application_id == application.id,
+                            Offer.status == "released",
+                        )
+                    )
+                    == 0
+                ]
+                for application in stale:
+                    application.stage = "rejected"
+                    application.outcome = "headcount_filled"
+                stale_ids = [application.id for application in stale]
+                if stale_ids:
+                    cancel_ids.extend(
+                        s.scalars(
+                            select(WorkflowRun.id).where(
+                                WorkflowRun.subject_type == "application",
+                                WorkflowRun.subject_id.in_(stale_ids),
+                                WorkflowRun.status.in_(
+                                    ("queued", "running", "waiting_approval", "waiting_signal", "paused_budget")
+                                ),
+                            )
+                        )
+                    )
+                logger.info(
+                    "requisition closed at headcount",
+                    extra={"extra_data": {"requisition_id": requisition.id, "released": released}},
+                )
+        for run_id in set(cancel_ids):
+            try:
+                self._orchestrator.cancel(run_id, reason="headcount filled")
+            except Exception:  # noqa: BLE001 - reconciliation must not kill the scheduler
+                logger.exception("failed to cancel run %s after headcount", run_id)
 
     def _escalate_approvals(self) -> None:
         now = self._clock.now()

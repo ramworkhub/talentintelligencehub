@@ -31,7 +31,9 @@ export function Requisitions() {
       })),
     [items],
   );
-  const openPositions = items.reduce((sum, item) => sum + (item.positions ?? 0), 0);
+  const openPositions = items
+    .filter((item) => item.status !== "closed")
+    .reduce((sum, item) => sum + (item.positions ?? 0), 0);
 
   return (
     <div className="content">
