@@ -2,7 +2,7 @@ import { api } from "../lib/api";
 import { useAsync } from "../lib/useAsync";
 import { money, pct, timeAgo } from "../lib/format";
 import { Badge, Card, Empty, Loading, Progress, useToast } from "../components/ui";
-import { PageHead } from "../components/Layout";
+import { PageHeader } from "../components/PageKit";
 
 export function Sourcing() {
   const list = useAsync(() => api.connectors(), []);
@@ -20,16 +20,12 @@ export function Sourcing() {
 
   return (
     <>
-      <div className="topbar">
-        <div className="crumb">Workspace / Sourcing</div>
-        <div className="right row">
-          <Badge tone="violet">simulated transport</Badge>
-        </div>
-      </div>
       <div className="content">
-        <PageHead
+        <PageHeader
+          eyebrow="Hiring"
           title="Sourcing hub"
-          sub="Adapters implement one contract. Simulation is the default; switching a portal to live is a config change and a contract test that already exists."
+          description="Adapters implement one contract. Simulation is the default; switching a portal to live is a config change plus credentials, and the contract tests already cover it."
+          actions={<Badge tone="violet">simulated transport</Badge>}
         />
 
         {list.loading && !list.data ? (

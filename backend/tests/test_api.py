@@ -10,8 +10,11 @@ from hiring.seed import DEMO_PASSWORD
 
 @pytest.fixture()
 def client(container: Container, monkeypatch: pytest.MonkeyPatch):
+    from hiring.api.deps import container_dep
+
     monkeypatch.setattr(main_module, "get_container", lambda: container)
     app = main_module.create_app()
+    app.dependency_overrides[container_dep] = lambda: container
     with TestClient(app) as test_client:
         yield test_client
 
@@ -140,3 +143,84 @@ def test_meta_exposes_workflows_and_agents(client: TestClient) -> None:
     assert {"requisition_pipeline", "candidate_screening", "candidate_outreach", "offer_pipeline"} <= keys
     agent_keys = {agent["key"] for agent in meta["agents"]}
     assert {"sourcing", "matching", "response_classifier"} <= agent_keys
+
+
+def test_delivery_search_and_analytics_surfaces(client: TestClient, container: Container) -> None:
+    from hiring.simulation import run_scenario
+
+    container.settings.sourcing.default_limit = 6
+    run_scenario(container, org_id="org_acme")
+    headers = _login(client, "lead@acme.example")
+
+    interviews = client.get("/api/v1/interviews", headers=headers).json()
+    assert "items" in interviews and "active" in interviews
+    offers = client.get("/api/v1/offers", headers=headers).json()
+    assert offers["items"] and offers["items"][0]["candidate"]["name"]
+    assert offers["pipeline_value"] >= 0
+
+    comms = client.get("/api/v1/communications", headers=headers).json()
+    assert comms["outbound"] >= 1
+    assert comms["items"][0]["requisition"]["title"]
+
+    search = client.get("/api/v1/search?q=Java", headers=headers).json()
+    assert search["requisitions"]
+    assert "candidates" in search and "runs" in search
+
+    summary = client.get("/api/v1/analytics/summary", headers=headers).json()
+    assert summary["by_requisition"] and summary["trend"]
+    assert summary["sources"]
+    assert isinstance(summary["stage_age_days"], dict)
+
+
+def test_manual_stage_override_is_audited(client: TestClient, container: Container) -> None:
+    from hiring.simulation import run_scenario
+
+    container.settings.sourcing.default_limit = 6
+    run_scenario(container, org_id="org_acme")
+    headers = _login(client, "recruiter@acme.example")
+    candidates = client.get("/api/v1/candidates?stage=screened", headers=headers).json()["items"]
+    target = candidates[0]["id"]
+    response = client.patch(
+        f"/api/v1/applications/{target}/stage",
+        headers=headers,
+        json={"stage": "rejected", "reason": "candidate withdrew"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["stage"] == "rejected"
+    audit = client.get("/api/v1/admin/audit", headers=_login(client, "auditor@acme.example")).json()["items"]
+    assert any(entry["action"] == "application.rejected" for entry in audit)
+
+
+def test_user_administration_flow(client: TestClient) -> None:
+    admin = _login(client, "admin@acme.example")
+    created = client.post(
+        "/api/v1/admin/users",
+        headers=admin,
+        json={"email": "new.recruiter@acme.example", "full_name": "New Recruiter", "roles": ["recruiter"]},
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["temporary_password"]
+
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"email": "new.recruiter@acme.example", "password": body["temporary_password"]},
+    ).status_code == 200
+
+    updated = client.patch(
+        f"/api/v1/admin/users/{body['id']}", headers=admin, json={"roles": ["recruiter", "ta_lead"]}
+    )
+    assert updated.status_code == 200 and "ta_lead" in updated.json()["roles"]
+
+    recruiter = _login(client, "recruiter@acme.example")
+    denied = client.post(
+        "/api/v1/admin/users",
+        headers=recruiter,
+        json={"email": "x@acme.example", "full_name": "X", "roles": ["recruiter"]},
+    )
+    assert denied.status_code == 403
+
+    bad_role = client.patch(
+        f"/api/v1/admin/users/{body['id']}", headers=admin, json={"roles": ["god_mode"]}
+    )
+    assert bad_role.status_code == 422

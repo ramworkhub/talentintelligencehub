@@ -4,7 +4,7 @@ An AI recruitment operating system: one requirement entered in the web app start
 multi-agent pipeline that sources, parses, matches, screens, contacts, schedules and closes a hire —
 with humans approving every decision that carries legal, financial or reputational weight.
 
-**Status:** working vertical slice. 36 tests green. All external integrations run in simulation, so
+**Status:** working vertical slice with the full product surface. 39 tests green. All external integrations run in simulation, so
 the whole product is demoable offline with no portal contracts, credentials or real candidate data.
 
 ![Dashboard](docs/screenshots/dashboard.png)
@@ -19,9 +19,35 @@ Requirement ──► intake ──► JD ──[HM gate]──► sourcing ─�
 |---|---|
 | ![Pipeline](docs/screenshots/pipeline.png) | ![Inbox](docs/screenshots/inbox.png) |
 
+| Candidate profile | Interviews | Offers |
+|---|---|---|
+| ![Candidate](docs/screenshots/candidate.png) | ![Interviews](docs/screenshots/interviews.png) | ![Offers](docs/screenshots/offers.png) |
+
+| Conversations | Workflow map | Administration |
+|---|---|---|
+| ![Conversations](docs/screenshots/conversations.png) | ![Workflow map](docs/screenshots/workflow-map.png) | ![Admin](docs/screenshots/admin.png) |
+
+Light theme is a toggle, not a second design:
+
+![Light theme](docs/screenshots/dashboard-light.png)
+
 ---
 
-## 1. Quick start (Windows, bash / git-bash)
+## 1. Product surface
+
+16 routes, all wired to the API. The full page-by-page inventory, role matrix and interaction
+patterns are in [`docs/ux.md`](docs/ux.md).
+
+| Area | Screens |
+|---|---|
+| Hiring | Dashboard · Requisitions · Requisition detail (pipeline, applications, interviews, offers, brief, run, approvals) · Candidates · Candidate profile · HITL inbox · Interviews · Offers · Conversations |
+| Automation | Agent runs · Run detail (timeline, event log, child runs, context) · Workflow map · Simulation console |
+| Control | Analytics · Administration (flags, users & roles, connectors, audit) |
+| Global | Command palette (`⌘K`), notification bell, breadcrumbs, collapsible rail, light/dark theme |
+
+---
+
+## 2. Quick start (Windows, bash / git-bash)
 
 ```bash
 cd F:/workspace01/hiring_agents
@@ -57,7 +83,7 @@ Two tenants are seeded (`acme`, `globex`) to prove tenant isolation.
 
 ---
 
-## 2. What is real and what is simulated
+## 3. What is real and what is simulated
 
 | Capability | In this build | Going live |
 |---|---|---|
@@ -73,7 +99,7 @@ never silently falls back to scraping.
 
 ---
 
-## 3. What makes the orchestration different
+## 4. What makes the orchestration different
 
 The engine, not the model, owns state. See `docs/orchestration.md` for the full contract.
 
@@ -91,7 +117,7 @@ The engine, not the model, owns state. See `docs/orchestration.md` for the full 
 
 ---
 
-## 4. Configuration and feature flags
+## 5. Configuration and feature flags
 
 Resolution order: `config/app.yaml` → `APP__*` env → `.env` (dev) → per-tenant runtime override.
 
@@ -118,11 +144,11 @@ Workflow topology is data, not code: `config/workflows/*.yaml`. Agent authority 
 
 ---
 
-## 5. Tests
+## 6. Tests
 
 ```bash
 cd backend
-../.venv/Scripts/python.exe -m pytest -q          # 36 tests
+../.venv/Scripts/python.exe -m pytest -q          # 39 tests
 ../.venv/Scripts/python.exe -m pytest -q --cov=src/hiring
 ```
 
@@ -133,12 +159,12 @@ Coverage by intent:
 | `tests/test_engine.py` | gate blocking, rejection re-entry, retry/backoff, budget pause, signal timeout, monotonic event log, duplicate-launch protection |
 | `tests/test_agents.py` | parsing, evidence scoring, protected-attribute exclusion, screening knockouts, dedupe, engagement copy |
 | `tests/test_contracts.py` | every simulated connector satisfies the port; live adapters fail closed; messaging idempotency |
-| `tests/test_api.py` | auth, RBAC denial, problem+json, requisition launch, approval selection validation, flags admin-only |
+| `tests/test_api.py` | auth, RBAC denial, problem+json, requisition launch, approval selection, delivery/search/analytics endpoints, manual stage override, user administration |
 | `tests/test_e2e.py` | requirement → offer over the public services; no duplicate sends; audit trail; idempotent drain |
 
 ---
 
-## 6. Repository map
+## 7. Repository map
 
 ```
 backend/src/hiring/
@@ -153,12 +179,13 @@ backend/src/hiring/
   api/             FastAPI app, deps (JWT + RBAC), problem+json, routes
   simulation.py    deterministic requirement→offer scenario (also used by e2e tests)
 config/            app.yaml, features.yaml, agents.yaml, workflows/*.yaml
-frontend/src/      React 19 + Vite SPA: dashboard, requisitions, kanban, HITL inbox,
-                   candidate drawer with evidence, run explorer, sourcing, admin
+frontend/src/      React 19 + Vite SPA: 16 routes, command palette, light/dark theme,
+                   kanban board, HITL inbox, candidate profile, interviews, offers,
+                   conversations, run explorer, workflow map, simulation, admin
 docs/              architecture, orchestration contract, ADRs, plan
 ```
 
-## 7. Known gaps (deliberately deferred)
+## 8. Known gaps (deliberately deferred)
 
 - Alembic migration chain: schema is created by `hiring init-db` in dev/test; migrations land with
   the Postgres deployment (Phase 5). Do not run `create_all` against a shared database.

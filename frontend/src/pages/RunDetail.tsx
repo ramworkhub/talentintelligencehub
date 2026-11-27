@@ -17,41 +17,39 @@ export function RunDetail() {
 
   return (
     <>
-      <div className="topbar">
-        <Link to="/workflows" className="crumb">← Agent runs</Link>
-        <span className="muted-2">/</span>
-        <span className="crumb mono">{run.id}</span>
-        <div className="right row">
-          <StatusBadge status={run.status} />
-          {run.status === "failed" && (
-            <button
-              className="btn sm"
-              onClick={async () => {
-                try {
-                  await api.retryRun(run.id);
-                  toast.show("Run rescheduled");
-                  detail.reload();
-                } catch (err) {
-                  toast.show(err instanceof Error ? err.message : "Retry failed", true);
-                }
-              }}
-            >
-              Retry run
-            </button>
-          )}
-        </div>
-      </div>
-
       <div className="content">
         <div className="page-head">
           <div>
-            <div className="crumb">{run.definition_key} · version {run.definition_version}</div>
-            <h1 style={{ fontSize: 22 }}>{subject?.label ?? run.subject_id}</h1>
+            <Link to="/workflows" className="crumb">← Agent runs</Link>
+            <div className="page-eyebrow" style={{ marginTop: 6 }}>
+              {run.definition_key} · version {run.definition_version}
+            </div>
+            <h1 style={{ marginTop: 3 }}>{subject?.label ?? run.subject_id}</h1>
             <p className="page-sub">
               Started {timeAgo(run.started_at ?? run.created_at)} · current node{" "}
               <span className="mono">{run.current_node}</span>
               {run.waiting_for && <> · waiting for <span className="mono">{run.waiting_for}</span></>}
             </p>
+            <div className="tiny muted-2 mono" style={{ marginTop: 4 }}>{run.id}</div>
+          </div>
+          <div className="row wrap">
+            <StatusBadge status={run.status} />
+            {run.status === "failed" && (
+              <button
+                className="btn sm"
+                onClick={async () => {
+                  try {
+                    await api.retryRun(run.id);
+                    toast.show("Run rescheduled");
+                    detail.reload();
+                  } catch (err) {
+                    toast.show(err instanceof Error ? err.message : "Retry failed", true);
+                  }
+                }}
+              >
+                Retry run
+              </button>
+            )}
           </div>
         </div>
 

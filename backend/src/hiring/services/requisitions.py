@@ -144,17 +144,37 @@ class RequisitionService:
             rows = list(
                 s.scalars(stmt.order_by(Requisition.created_at.desc()).limit(min(limit, 200)).offset(offset))
             )
-            items = []
-            for req in rows:
-                counts = dict(
-                    s.execute(
-                        select(Application.stage, func.count())
-                        .where(Application.requisition_id == req.id)
-                        .group_by(Application.stage)
-                    ).all()
+            req_ids = [req.id for req in rows]
+            app_rows = s.execute(
+                select(Application.requisition_id, Application.stage, Application.shortlisted).where(
+                    Application.requisition_id.in_(req_ids or [""])
                 )
-                items.append({**requisition_out(req), "counts": counts,
-                              "sourced": sum(counts.values())})
+            ).all()
+            aggregates: dict[str, dict[str, int]] = {}
+            for req_id, stage, shortlisted in app_rows:
+                bucket = aggregates.setdefault(
+                    req_id,
+                    {"sourced": 0, "shortlisted": 0, "interview": 0, "offer": 0, "approved": 0, "rejected": 0},
+                )
+                bucket["sourced"] += 1
+                if shortlisted:
+                    bucket["shortlisted"] += 1
+                if stage == "interview":
+                    bucket["interview"] += 1
+                if stage == "offer":
+                    bucket["offer"] += 1
+                if stage == "approved":
+                    bucket["approved"] += 1
+                if stage == "rejected":
+                    bucket["rejected"] += 1
+            items = [
+                {
+                    **requisition_out(req),
+                    **(aggregates.get(req.id) or {"sourced": 0, "shortlisted": 0, "interview": 0,
+                                                  "offer": 0, "approved": 0, "rejected": 0}),
+                }
+                for req in rows
+            ]
             return {"items": items, "total": int(total), "limit": limit, "offset": offset}
 
     def get(self, principal: Principal, req_id: str) -> dict[str, Any]:

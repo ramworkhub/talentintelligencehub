@@ -19,6 +19,12 @@ Errors: RFC 9457 `application/problem+json` with `code`, `detail`, `trace_id`.
 | GET | `/applications/{id}` | candidate:read | application + conversation + interviews + offers |
 | POST | `/applications/{id}/simulate-reply` | sim:run | inject candidate signal (dev only) |
 | POST | `/applications/{id}/offer` | offer:approve / shortlist:decide | start `offer_pipeline` |
+| GET | `/interviews` | interview:read | interviews grouped for the schedule view |
+| GET | `/offers` | offer:read | offers with candidate, approval state, pipeline value |
+| GET | `/communications` | candidate:read | message feed with direction/channel filters |
+| GET | `/conversations` | candidate:read | runs waiting on a candidate reply |
+| GET | `/search?q=` | auth | requisitions, candidates and runs for the palette |
+| PATCH | `/applications/{id}/stage` | shortlist:decide | manual reject/withdraw/hire (audited, cancels runs) |
 | GET | `/approvals?status=` | auth | HITL inbox |
 | POST | `/approvals/{id}/decide` | role per kind | approve/reject, optional `selected[]` |
 | GET | `/workflows/runs` | auth | run explorer |
@@ -30,6 +36,8 @@ Errors: RFC 9457 `application/problem+json` with `code`, `detail`, `trace_id`.
 | PATCH | `/sourcing/connectors/{key}` | requisition:update | enable/disable |
 | GET | `/admin/flags` | flag:read | flags + tenant overrides |
 | PATCH | `/admin/flags/{key}` | platform_admin | per-tenant override |
+| POST | `/admin/users` | platform_admin | create user, returns a one-time temporary password |
+| PATCH | `/admin/users/{id}` | platform_admin | change roles / active flag |
 | GET | `/admin/users` | flag:read | users & roles |
 | GET | `/admin/audit` | audit:read | audit log |
 | POST | `/sim/run` | sim:run | deterministic requirement→offer scenario |

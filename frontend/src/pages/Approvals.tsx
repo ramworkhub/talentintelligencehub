@@ -4,7 +4,7 @@ import { api, type Approval } from "../lib/api";
 import { useAsync } from "../lib/useAsync";
 import { dateTime, money, timeAgo } from "../lib/format";
 import { Badge, Card, Empty, Loading, useToast } from "../components/ui";
-import { PageHead } from "../components/Layout";
+import { EmptyState, FilterChips, PageHeader } from "../components/PageKit";
 
 export function Approvals() {
   const list = useAsync(() => api.approvals("pending"), []);
@@ -23,25 +23,48 @@ export function Approvals() {
 
   return (
     <>
-      <div className="topbar">
-        <div className="crumb">Workspace / HITL Inbox</div>
-        <div className="right row">
-          <button className="btn sm ghost" onClick={list.reload}>Refresh</button>
-        </div>
-      </div>
       <div className="content">
-        <PageHead
+        <PageHeader
+          eyebrow="Hiring"
           title="Human-in-the-loop inbox"
-          sub="Every gate the agents cannot cross alone. Approvals are role-bound, time-boxed, and recorded with actor and note."
+          description="Every gate the agents cannot cross alone. Approvals are role-bound, time-boxed, and recorded with actor, note and a hash of the payload that was approved."
+          actions={<button className="btn sm ghost" onClick={list.reload}>Refresh</button>}
         />
+
+        <div className="grid-4">
+          <div className="card kpi">
+            <div className="kpi-label">Pending</div>
+            <div className="kpi-value">{list.data?.items.length ?? 0}</div>
+            <div className="kpi-foot">blocking agent progress</div>
+          </div>
+          <div className="card kpi">
+            <div className="kpi-label">Escalated</div>
+            <div className="kpi-value">{list.data?.items.filter((a) => a.status === "escalated").length ?? 0}</div>
+            <div className="kpi-foot">SLA breached</div>
+          </div>
+          <div className="card kpi">
+            <div className="kpi-label">You can decide</div>
+            <div className="kpi-value">{list.data?.items.filter((a) => a.can_decide).length ?? 0}</div>
+            <div className="kpi-foot">matching your role</div>
+          </div>
+          <div className="card kpi">
+            <div className="kpi-label">Oldest</div>
+            <div className="kpi-value" style={{ fontSize: 18 }}>
+              {list.data?.items[0]?.created_at ? timeAgo(list.data.items[0].created_at) : "—"}
+            </div>
+            <div className="kpi-foot">waiting longest</div>
+          </div>
+        </div>
 
         {list.loading && !list.data ? (
           <Loading />
         ) : (list.data?.items.length ?? 0) === 0 ? (
           <Card>
-            <Empty>
-              Nothing pending. Gates appear here when a run reaches a decision that policy reserves for a human.
-            </Empty>
+            <EmptyState
+              icon="shield"
+              title="Nothing waiting"
+              body="Gates appear here when a run reaches a decision that policy reserves for a human. Agents continue inside their envelope."
+            />
           </Card>
         ) : (
           <div className="col" style={{ gap: 14 }}>

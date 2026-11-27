@@ -10,7 +10,7 @@ from hiring.agents import registered_agents
 from hiring.api.deps import container_dep, principal_dep
 from hiring.container import Container
 from hiring.core.errors import Forbidden, NotFound
-from hiring.core.security import Principal
+from hiring.core.security import ROLE_PERMISSIONS, Principal, hash_password
 from hiring.domain.models import AuditLog, TenantFlag, User
 from hiring.services import audit
 from hiring.services.auth import AuthService
@@ -229,4 +229,110 @@ def list_audit(
                 }
                 for row in rows
             ]
+        }
+
+
+class UserCreate(BaseModel):
+    email: str
+    full_name: str
+    roles: list[str] = ["recruiter"]
+    password: str | None = None
+
+
+class UserUpdate(BaseModel):
+    full_name: str | None = None
+    roles: list[str] | None = None
+    is_active: bool | None = None
+
+
+@router.post("/admin/users", status_code=201, tags=["admin"])
+def create_user(
+    payload: UserCreate,
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    import secrets
+
+    from hiring.core.errors import Conflict, ValidationFailed
+    from hiring.services import audit
+
+    if "platform_admin" not in principal.roles:
+        raise Forbidden("only platform_admin can add users")
+    unknown = [role for role in payload.roles if role not in ROLE_PERMISSIONS]
+    if unknown:
+        raise ValidationFailed(f"unknown roles: {unknown}")
+    temporary = payload.password or ("Temp-" + secrets.token_urlsafe(9))
+    with container.db.session() as s:
+        existing = s.scalar(
+            select(User).where(User.org_id == principal.org_id, User.email == payload.email.lower())
+        )
+        if existing is not None:
+            raise Conflict("a user with this email already exists in the tenant")
+        user = User(
+            org_id=principal.org_id,
+            email=payload.email.lower().strip(),
+            full_name=payload.full_name.strip(),
+            password_hash=hash_password(temporary),
+            roles=payload.roles,
+            is_active=True,
+        )
+        s.add(user)
+        s.flush()
+        audit.record(
+            s, org_id=principal.org_id, action="user.created", entity_type="user", entity_id=user.id,
+            actor_id=principal.user_id, after={"email": user.email, "roles": user.roles},
+        )
+        return {
+            "id": user.id,
+            "email": user.email,
+            "name": user.full_name,
+            "roles": user.roles,
+            "temporary_password": temporary,
+        }
+
+
+@router.patch("/admin/users/{user_id}", tags=["admin"])
+def update_user(
+    user_id: str,
+    payload: UserUpdate,
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    from hiring.core.errors import NotFound, ValidationFailed
+    from hiring.services import audit
+
+    if "platform_admin" not in principal.roles:
+        raise Forbidden("only platform_admin can change users")
+    if user_id == principal.user_id and payload.roles is not None:
+        raise ValidationFailed("you cannot change your own roles")
+    if user_id == principal.user_id and payload.is_active is False:
+        raise ValidationFailed("you cannot deactivate your own account")
+    if payload.roles is not None:
+        unknown = [role for role in payload.roles if role not in ROLE_PERMISSIONS]
+        if unknown:
+            raise ValidationFailed(f"unknown roles: {unknown}")
+    with container.db.session() as s:
+        user = s.scalar(
+            select(User).where(User.id == user_id, User.org_id == principal.org_id)
+        )
+        if user is None:
+            raise NotFound("user not found")
+        before = {"roles": user.roles, "is_active": user.is_active, "name": user.full_name}
+        if payload.full_name is not None:
+            user.full_name = payload.full_name.strip()
+        if payload.roles is not None:
+            user.roles = payload.roles
+        if payload.is_active is not None:
+            user.is_active = payload.is_active
+        audit.record(
+            s, org_id=principal.org_id, action="user.updated", entity_type="user", entity_id=user.id,
+            actor_id=principal.user_id, before=before,
+            after={"roles": user.roles, "is_active": user.is_active, "name": user.full_name},
+        )
+        return {
+            "id": user.id,
+            "email": user.email,
+            "name": user.full_name,
+            "roles": user.roles,
+            "is_active": user.is_active,
         }

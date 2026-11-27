@@ -85,6 +85,7 @@ export interface Requisition {
   max_experience: number;
   positions: number;
   notice_preference: number;
+  priority?: string;
   status: string;
   skills: { skill: string; kind: string }[];
   jd: { summary?: string; responsibilities?: string[]; must_have?: string[]; experience?: string };
@@ -92,8 +93,14 @@ export interface Requisition {
   parsed: Record<string, unknown>;
   counts?: Record<string, number>;
   sourced?: number;
+  shortlisted?: number;
+  interview?: number;
+  offer?: number;
+  approved?: number;
+  rejected?: number;
   run_id?: string;
   created_at?: string;
+  updated_at?: string;
   launched_at?: string;
 }
 
@@ -158,6 +165,108 @@ export interface Event {
   payload: Record<string, any>;
   actor: string;
   created_at: string;
+}
+
+
+export interface CandidateBrief {
+  id: string;
+  name: string;
+  title: string;
+  location: string;
+  experience: number;
+}
+
+export interface InterviewItem {
+  id: string;
+  application_id: string;
+  application_stage: string;
+  round_no: number;
+  mode: string;
+  starts_at: string;
+  ends_at: string;
+  interviewer_ids: string[];
+  meeting_link: string;
+  status: string;
+  feedback: Record<string, unknown>;
+  candidate: CandidateBrief;
+  requisition: { id: string; title: string; location?: string };
+  score?: number | null;
+}
+
+export interface OfferItem {
+  id: string;
+  application_id: string;
+  ctc: number;
+  breakup: Record<string, unknown>;
+  status: string;
+  released_at?: string;
+  decided_at?: string;
+  decline_reason?: string;
+  candidate: CandidateBrief;
+  requisition: { id: string; title: string };
+  application_stage: string;
+  approval?: { id: string; status: string } | null;
+}
+
+export interface CommunicationItem {
+  id: string;
+  application_id: string;
+  channel: string;
+  direction: string;
+  subject: string;
+  body: string;
+  status: string;
+  intent?: string;
+  sent_at?: string;
+  created_at: string;
+  candidate: CandidateBrief;
+  requisition: { id: string; title: string };
+  application_stage: string;
+}
+
+export interface SearchResults {
+  requisitions: { id: string; title: string; status: string; client: string }[];
+  candidates: {
+    candidate_id: string;
+    application_id: string;
+    name: string;
+    title: string;
+    stage: string;
+    score: number | null;
+  }[];
+  runs: { id: string; definition: string; status: string; subject_id: string }[];
+}
+
+export interface AnalyticsSummary {
+  requisitions: Record<string, number>;
+  stages: Record<string, number>;
+  funnel: { stage: string; count: number }[];
+  pending_approvals: number;
+  active_runs: number;
+  failed_runs: number;
+  shortlist_rate: number | null;
+  time_to_shortlist_days: number | null;
+  agents: { agent: string; steps: number; avg_ms: number; cost_usd: number }[];
+  by_requisition: {
+    id: string;
+    title: string;
+    status: string;
+    sourced: number;
+    shortlisted: number;
+    interview: number;
+    offer: number;
+  }[];
+  sources: Record<string, number>;
+  trend: { date: string; count: number }[];
+  stage_age_days: Record<string, number>;
+  activity: {
+    id: string;
+    action: string;
+    entity_type: string;
+    entity_id: string;
+    actor_id: string;
+    created_at: string;
+  }[];
 }
 
 const TOKEN_KEY = "hiring.token";
@@ -234,7 +343,7 @@ export const api = {
   me: () => request<User>("/auth/me"),
   meta: () =>
     request<{
-      workflows: { key: string; version: number; description: string; nodes: any[] }[];
+      workflows: { key: string; version: number; description: string; start: string; nodes: any[] }[];
       agents: { key: string; label: string; autonomy: string; tools: string[]; flag?: string; flag_enabled: boolean }[];
       env: string;
       simulation: { enabled: boolean; seed: number; clock: string };
@@ -258,12 +367,14 @@ export const api = {
     }>(`/requisitions/${id}`),
   createRequisition: (body: Partial<Requisition> & { title: string }) =>
     request<Requisition>("/requisitions", { method: "POST", body: JSON.stringify(body) }),
+  closeRequisition: (id: string, reason = "") =>
+    request<Requisition>(`/requisitions/${id}/close?reason=${encodeURIComponent(reason)}`, { method: "POST" }),
   launchRequisition: (id: string) =>
     request<{ run: Run; requisition: Requisition; status: string }>(`/requisitions/${id}/launch`, {
       method: "POST",
     }),
 
-  candidates: (params: { requisition_id?: string; q?: string; stage?: string } = {}) => {
+  candidates: (params: { requisition_id?: string; q?: string; stage?: string; limit?: number; offset?: number } = {}) => {
     const search = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => value && search.set(key, String(value)));
     return request<{ items: Application[]; total: number }>(`/candidates?${search}`);
@@ -306,20 +417,6 @@ export const api = {
     }>(`/workflows/runs/${id}`),
   retryRun: (id: string) => request<any>(`/workflows/runs/${id}/retry`, { method: "POST" }),
 
-  analytics: () =>
-    request<{
-      requisitions: Record<string, number>;
-      stages: Record<string, number>;
-      funnel: { stage: string; count: number }[];
-      pending_approvals: number;
-      active_runs: number;
-      failed_runs: number;
-      shortlist_rate: number | null;
-      time_to_shortlist_days: number | null;
-      agents: { agent: string; steps: number; avg_ms: number; cost_usd: number }[];
-      activity: { id: string; action: string; entity_type: string; entity_id: string; actor_id: string; created_at: string }[];
-    }>("/analytics/summary"),
-
   connectors: () =>
     request<{
       items: {
@@ -343,6 +440,56 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ requisition_id, shortlist_size: 3 }),
     }),
+
+
+  interviews: (params: { status?: string; requisition_id?: string } = {}) => {
+    const search = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => value && search.set(key, String(value)));
+    return request<{ items: InterviewItem[]; total: number; active: number }>(`/interviews?${search}`);
+  },
+  offers: (params: { status?: string } = {}) => {
+    const search = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => value && search.set(key, String(value)));
+    return request<{ items: OfferItem[]; total: number; pipeline_value: number }>(`/offers?${search}`);
+  },
+  communications: (params: { direction?: string; channel?: string } = {}) => {
+    const search = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => value && search.set(key, String(value)));
+    return request<{
+      items: CommunicationItem[];
+      total: number;
+      inbound: number;
+      outbound: number;
+    }>(`/communications?${search}`);
+  },
+  conversations: () =>
+    request<{
+      items: {
+        application_id: string;
+        stage: string;
+        candidate: CandidateBrief;
+        requisition: { id: string; title: string };
+        run_id: string;
+        reply_deadline?: string;
+      }[];
+      total: number;
+    }>("/conversations"),
+  search: (q: string) => request<SearchResults>(`/search?q=${encodeURIComponent(q)}`),
+  setStage: (applicationId: string, stage: string, reason = "") =>
+    request<Application>(`/applications/${applicationId}/stage`, {
+      method: "PATCH",
+      body: JSON.stringify({ stage, reason }),
+    }),
+
+  analytics: () => request<AnalyticsSummary>("/analytics/summary"),
+
+  createUser: (body: { email: string; full_name: string; roles: string[] }) =>
+    request<{ id: string; email: string; name: string; roles: string[]; temporary_password: string }>(
+      "/admin/users",
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+  updateUser: (id: string, body: { roles?: string[]; is_active?: boolean; full_name?: string }) =>
+    request<any>(`/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
 
   flags: () =>
     request<{

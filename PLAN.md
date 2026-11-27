@@ -111,6 +111,16 @@ Decisions and rejected alternatives: `docs/decisions/`.
 - **Accept:** kill the process mid-run, restart, run completes with no duplicated side effects.
   Approval gate blocks execution until decided; rejection routes to the defined edge.
 
+### Phase 1.5 — Product surface (week 2) ✅ this drop
+- 16 routes: dashboard, requisitions, requisition workspace, candidates, candidate profile,
+  HITL inbox, interviews, offers, conversations, run explorer, run detail, workflow map,
+  simulation console, analytics, administration, login.
+- Global command palette, notification bell, collapsible rail, light/dark themes, responsive shell.
+- Delivery endpoints for interviews, offers, communications, active conversations, global search,
+  manual stage changes and user administration.
+- **Accept:** every route renders against live API data with loading, empty, error and permission
+  states; RBAC hides what a role cannot do; `docs/ux.md` walked end to end.
+
 ### Phase 2 — Sourcing + matching (weeks 2–4) ✅ this drop (simulated)
 - Simulated Naukri/LinkedIn/Indeed/Internal adapters + corpus + latency/fault injection.
 - Parsing, dedupe, hybrid matching with per-criterion evidence.

@@ -10,6 +10,7 @@ from hiring.container import Container
 from hiring.core.security import Principal
 from hiring.services.approvals import ApprovalService
 from hiring.services.candidates import CandidateService
+from hiring.services.delivery import ApplicationService, DeliveryService, SearchService
 from hiring.services.offers import OfferService
 from hiring.services.requisitions import RequisitionService
 
@@ -234,4 +235,76 @@ def decide_approval(
         note=payload.note,
         decision=payload.decision,
         ip=_ip(request),
+    )
+
+
+@router.get("/interviews", tags=["interviews"])
+def list_interviews(
+    status: str | None = None,
+    requisition_id: str | None = None,
+    limit: int = Query(100, ge=1, le=300),
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    return DeliveryService(container.db).interviews(
+        principal, status=status, requisition_id=requisition_id, limit=limit
+    )
+
+
+@router.get("/offers", tags=["offers"])
+def list_offers(
+    status: str | None = None,
+    limit: int = Query(100, ge=1, le=300),
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    return DeliveryService(container.db).offers(principal, status=status, limit=limit)
+
+
+@router.get("/communications", tags=["communications"])
+def list_communications(
+    direction: str | None = None,
+    channel: str | None = None,
+    limit: int = Query(150, ge=1, le=400),
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    return DeliveryService(container.db).communications(
+        principal, direction=direction, channel=channel, limit=limit
+    )
+
+
+@router.get("/conversations", tags=["communications"])
+def list_conversations(
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    return DeliveryService(container.db).active_conversations(principal)
+
+
+@router.get("/search", tags=["search"])
+def global_search(
+    q: str = Query("", min_length=0, max_length=120),
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    return SearchService(container.db).search(principal, q)
+
+
+class StageRequest(BaseModel):
+    stage: str
+    reason: str = ""
+
+
+@router.patch("/applications/{application_id}/stage", tags=["applications"])
+def set_application_stage(
+    application_id: str,
+    payload: StageRequest,
+    request: Request,
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    service = ApplicationService(container.db, container.orchestrator)
+    return service.set_stage(
+        principal, application_id, stage=payload.stage, reason=payload.reason, ip=_ip(request)
     )

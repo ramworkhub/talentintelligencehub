@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, type Application } from "../lib/api";
 import { useAsync } from "../lib/useAsync";
 import { dateTime, money, pct, scoreTone, timeAgo } from "../lib/format";
 import { Badge, Drawer, Empty, Loading, Progress, Spinner, StatusBadge, useToast } from "./ui";
+import { ConfirmDialog } from "./PageKit";
 
 const REPLIES = [
   {
@@ -32,6 +34,23 @@ export function ApplicationDrawer({
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [custom, setCustom] = useState("");
+  const [confirmStage, setConfirmStage] = useState<"rejected" | "withdrawn" | null>(null);
+
+  const setStage = async () => {
+    if (!app || !confirmStage) return;
+    setBusy("stage");
+    try {
+      await api.setStage(app.id, confirmStage, `manual ${confirmStage} from candidate drawer`);
+      toast.show(`Application marked ${confirmStage}`);
+      setConfirmStage(null);
+      detail.reload();
+      onChanged?.();
+    } catch (err) {
+      toast.show(err instanceof Error ? err.message : "Could not update stage", true);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   useEffect(() => {
     setCustom("");
@@ -76,6 +95,13 @@ export function ApplicationDrawer({
         <Empty>{detail.error ?? "Not found"}</Empty>
       ) : (
         <>
+          <div className="row">
+            <Link className="btn sm" to={`/candidates/${app.candidate_id}`} onClick={onClose}>
+              Open full profile →
+            </Link>
+            <span className="tiny muted-2 right">application {app.id.slice(-10)}</span>
+          </div>
+
           <div className="grid-3" style={{ gap: 10 }}>
             <div className="kpi" style={{ padding: 0 }}>
               <div className="kpi-label">Match</div>
@@ -301,12 +327,34 @@ export function ApplicationDrawer({
                 Draft offer for approval
               </button>
             )}
+            <div className="row wrap" style={{ gap: 8 }}>
+              {["screened", "approved", "contacted", "responded", "interview"].includes(app.stage) && (
+                <button className="btn sm danger" disabled={busy !== null} onClick={() => setConfirmStage("rejected")}>
+                  Reject
+                </button>
+              )}
+              {["sourced", "screened", "approved", "contacted", "responded", "interview", "offer"].includes(app.stage) && (
+                <button className="btn sm" disabled={busy !== null} onClick={() => setConfirmStage("withdrawn")}>
+                  Mark withdrawn
+                </button>
+              )}
+            </div>
             <div className="tiny muted-2">
-              Replies are treated as untrusted input: they can update intent, never grant a tool.
+              Replies are treated as untrusted input: they can update intent, never grant a tool. Manual stage changes
+              are audited and cancel any active conversation run.
             </div>
           </div>
         </>
       )}
+      <ConfirmDialog
+        open={confirmStage !== null}
+        title={confirmStage === "rejected" ? "Reject this application?" : "Mark this application withdrawn?"}
+        body="This is recorded against your user in the audit trail, and any active outreach run is cancelled."
+        confirmLabel={confirmStage === "rejected" ? "Reject" : "Mark withdrawn"}
+        busy={busy === "stage"}
+        onConfirm={setStage}
+        onClose={() => setConfirmStage(null)}
+      />
       {toast.node}
     </Drawer>
   );

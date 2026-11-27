@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
@@ -11,6 +12,7 @@ from hiring.domain.enums import ApprovalStatus, RunStatus, TERMINAL_RUN_STATUSES
 from hiring.domain.models import (
     Approval,
     Application,
+    CandidateSource,
     AuditLog,
     Candidate,
     Requisition,
@@ -272,6 +274,65 @@ class AnalyticsService:
                     Requisition.launched_at.is_not(None),
                 )
             )
+            req_stage_rows = s.execute(
+                select(Application.requisition_id, Application.stage, func.count())
+                .where(Application.org_id == principal.org_id)
+                .group_by(Application.requisition_id, Application.stage)
+            ).all()
+            requisitions = list(
+                s.scalars(select(Requisition).where(Requisition.org_id == principal.org_id))
+            )
+            by_req: dict[str, dict[str, Any]] = {
+                req.id: {
+                    "id": req.id,
+                    "title": req.title,
+                    "status": req.status,
+                    "sourced": 0,
+                    "shortlisted": 0,
+                    "interview": 0,
+                    "offer": 0,
+                }
+                for req in requisitions
+            }
+            for req_id, stage, count in req_stage_rows:
+                entry = by_req.get(req_id)
+                if entry is None:
+                    continue
+                entry["sourced"] += int(count)
+                if stage == "approved":
+                    entry["shortlisted"] += int(count)
+                if stage == "interview":
+                    entry["interview"] += int(count)
+                if stage == "offer":
+                    entry["offer"] += int(count)
+
+            source_rows = s.execute(
+                select(CandidateSource.channel, func.count())
+                .where(CandidateSource.org_id == principal.org_id)
+                .group_by(CandidateSource.channel)
+            ).all()
+            trend_rows = s.execute(
+                select(func.date(Application.created_at), func.count())
+                .where(Application.org_id == principal.org_id)
+                .group_by(func.date(Application.created_at))
+                .order_by(func.date(Application.created_at))
+            ).all()
+
+            stage_rows = s.execute(
+                select(Application.stage, Application.stage_changed_at).where(
+                    Application.org_id == principal.org_id
+                )
+            ).all()
+            buckets: dict[str, list[float]] = {}
+            now_utc = datetime.now(UTC)
+            for stage, changed in stage_rows:
+                if changed is None:
+                    continue
+                buckets.setdefault(str(stage), []).append(max(0.0, (now_utc - changed).total_seconds() / 86400))
+            stage_age = {
+                stage: round(sum(values) / len(values), 1) for stage, values in buckets.items() if values
+            }
+
             return {
                 "requisitions": {str(k): int(v) for k, v in req_counts.items()},
                 "stages": {str(k): int(v) for k, v in stage_counts.items()},
@@ -299,6 +360,10 @@ class AnalyticsService:
                     for agent, count, avg, cost in agents
                     if agent
                 ],
+                "by_requisition": sorted(by_req.values(), key=lambda row: -row["sourced"])[:8],
+                "sources": {str(channel): int(count) for channel, count in source_rows},
+                "trend": [{"date": str(day), "count": int(count)} for day, count in trend_rows][-14:],
+                "stage_age_days": stage_age,
                 "activity": [
                     {
                         "id": entry.id,

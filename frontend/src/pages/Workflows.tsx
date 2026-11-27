@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAsync } from "../lib/useAsync";
 import { timeAgo } from "../lib/format";
 import { Badge, Card, Empty, Loading, Progress, StatusBadge } from "../components/ui";
-import { PageHead } from "../components/Layout";
+import { EmptyState, FilterChips, PageHeader, TableSkeleton } from "../components/PageKit";
 
 const STATUSES = ["", "running", "waiting_approval", "waiting_signal", "waiting_children", "completed", "failed", "cancelled"];
 const DEFINITIONS = ["", "requisition_pipeline", "candidate_screening", "candidate_outreach", "offer_pipeline"];
@@ -19,16 +20,17 @@ export function Workflows() {
 
   return (
     <>
-      <div className="topbar">
-        <div className="crumb">Workspace / Agent runs</div>
-        <div className="right row">
-          <button className="btn sm ghost" onClick={list.reload}>Refresh</button>
-        </div>
-      </div>
       <div className="content">
-        <PageHead
+        <PageHeader
+          eyebrow="Automation"
           title="Orchestration runs"
-          sub="Every run is durable state: pinned definition version, append-only events, idempotent steps. Kill the process and it resumes where it stopped."
+          description="Every run is durable state: a pinned definition version, an append-only event stream, idempotent steps. Kill the process and it resumes where it stopped."
+          actions={
+            <>
+              <button className="btn sm ghost" onClick={list.reload}>Refresh</button>
+              <Link className="btn sm" to="/workflows/definitions">Workflow map →</Link>
+            </>
+          }
         />
 
         <div className="grid-4">
@@ -44,15 +46,11 @@ export function Workflows() {
         </div>
 
         <div className="row wrap">
-          {STATUSES.map((value) => (
-            <button
-              key={value || "all"}
-              className={`btn sm ${status === value ? "primary" : "ghost"}`}
-              onClick={() => setStatus(value)}
-            >
-              {value ? value.replace(/_/g, " ") : "All statuses"}
-            </button>
-          ))}
+          <FilterChips
+            options={STATUSES.map((value) => ({ key: value, label: value ? value.replace(/_/g, " ") : "All statuses" }))}
+            value={status}
+            onChange={setStatus}
+          />
           <select
             className="select"
             style={{ maxWidth: 220, marginLeft: "auto" }}
@@ -68,13 +66,13 @@ export function Workflows() {
         </div>
 
         {list.loading && !list.data ? (
-          <Loading />
+          <TableSkeleton rows={7} />
         ) : (
           <Card bodyClass="tight">
             {list.error ? (
               <Empty>{list.error}</Empty>
             ) : (list.data?.items.length ?? 0) === 0 ? (
-              <Empty>No runs match this filter.</Empty>
+              <EmptyState icon="workflow" title="No runs match this filter" body="Try another status, or launch a requisition to start a pipeline." />
             ) : (
               <table className="table">
                 <thead>
