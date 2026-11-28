@@ -9,7 +9,7 @@ const ThemeContext = createContext<{ mode: Mode; toggle: () => void }>({
 });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<Mode>(() => (localStorage.getItem(KEY) as Mode) || "dark");
+  const [mode, setMode] = useState<Mode>(() => (localStorage.getItem(KEY) as Mode) || "light");
 
   useEffect(() => {
     document.documentElement.dataset.theme = mode;

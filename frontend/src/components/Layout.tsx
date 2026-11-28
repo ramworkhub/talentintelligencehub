@@ -102,6 +102,7 @@ export function Layout() {
               <div className="brand-sub">Talent OS</div>
             </div>
           </Link>
+
           <button
             className="sidebar-collapse"
             onClick={() => setCollapsed((value) => !value)}
@@ -110,6 +111,14 @@ export function Layout() {
           >
             <Icon name={collapsed ? "chevronRight" : "chevronLeft"} size={13} />
           </button>
+        </div>
+
+        <div className="side-profile">
+          <span className="ava lg">{initials(user?.name)}</span>
+          <div className="who">
+            <strong>{user?.name ?? "—"}</strong>
+            <span>{user?.designation || user?.roles?.[0]?.replace(/_/g, " ") || "Member"}</span>
+          </div>
         </div>
 
         <div className="sidebar-scroll">
@@ -149,19 +158,7 @@ export function Layout() {
             </span>
             <span className="tiny muted-2 right nav-text">v0.2</span>
           </div>
-          <button
-            className="user-chip"
-            style={{ width: "100%", background: "none", border: "none", textAlign: "left", cursor: "pointer" }}
-            onClick={() => navigate("/admin")}
-          >
-            <div className="avatar">{initials(user?.name)}</div>
-            <div className="user-meta" style={{ minWidth: 0, flex: 1 }}>
-              <div className="user-name" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                {user?.name ?? "—"}
-              </div>
-              <div className="user-role">{user?.designation || user?.roles?.[0]?.replace(/_/g, " ")}</div>
-            </div>
-          </button>
+
         </div>
       </aside>
 

@@ -7,7 +7,7 @@ with humans approving every decision that carries legal, financial or reputation
 **Status:** working vertical slice with the full product surface and end-to-end hiring lifecycle. 49 tests green. All external integrations run in simulation, so
 the whole product is demoable offline with no portal contracts, credentials or real candidate data.
 
-![Dashboard](docs/screenshots/dashboard.png)
+![Dashboard](docs/screenshots/dashboard-v3-light.png)
 
 ```
 Requirement ──► intake ──► JD ──[HM gate]──► sourcing ──► per-candidate screening
