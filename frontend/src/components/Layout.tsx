@@ -10,7 +10,7 @@ import { CommandPalette } from "./CommandPalette";
 
 export function Layout() {
   const { user, logout } = useAuth();
-  const { mode, toggle } = useTheme();
+  const { mode, setMode, toggle } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("hiring.nav.collapsed") === "1");
@@ -152,7 +152,29 @@ export function Layout() {
         </div>
 
         <div className="sidebar-foot">
-          <div className="row small" style={{ padding: "0 6px 8px" }}>
+          <div className="theme-switch" role="group" aria-label="Colour theme">
+            <button
+              type="button"
+              className={mode === "light" ? "on" : ""}
+              aria-pressed={mode === "light"}
+              onClick={() => setMode("light")}
+              title="Light theme"
+            >
+              <Icon name="sun" size={13} />
+              <span className="nav-text">Light</span>
+            </button>
+            <button
+              type="button"
+              className={mode === "dark" ? "on" : ""}
+              aria-pressed={mode === "dark"}
+              onClick={() => setMode("dark")}
+              title="Dark theme"
+            >
+              <Icon name="moon" size={13} />
+              <span className="nav-text">Dark</span>
+            </button>
+          </div>
+          <div className="row small" style={{ padding: "10px 6px 8px" }}>
             <span className="badge ok" title="External integrations are simulated">
               <span className="pip" /> Simulated
             </span>
@@ -233,7 +255,12 @@ export function Layout() {
               )}
             </div>
 
-            <button className="iconbtn" onClick={toggle} aria-label="Toggle theme" title="Toggle theme">
+            <button
+              className="iconbtn"
+              onClick={toggle}
+              aria-label={mode === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              title={mode === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            >
               <Icon name={mode === "dark" ? "sun" : "moon"} size={16} />
             </button>
 

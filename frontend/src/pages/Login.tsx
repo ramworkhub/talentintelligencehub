@@ -74,9 +74,9 @@ export function Login() {
             </div>
             <div className="hero-cell">
               <div className="small muted-2">Sourcing</div>
-              <div style={{ fontWeight: 600, marginTop: 2 }}>5 connectors, simulated</div>
+              <div style={{ fontWeight: 600, marginTop: 2 }}>6 channels, simulated</div>
               <div className="tiny muted-2" style={{ marginTop: 4 }}>
-                Swap to live via config, not code
+                CSV today · partner APIs by config
               </div>
             </div>
             <div className="hero-cell">
