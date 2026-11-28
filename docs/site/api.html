@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API reference · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+  <style>
+    /* page-local: keep wide endpoint/channel tables scrollable instead of widening the page */
+    .tw { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 16px 0; }
+    .tw table { margin: 0; min-width: 620px; }
+    pre { max-width: 100%; }
+    .doc p code, .doc li code, .doc td code, .doc th code { overflow-wrap: anywhere; }
+    .tw table.api th:first-child, .tw table.api td:first-child,
+    .tw table.api th:nth-child(2), .tw table.api td:nth-child(2) { white-space: nowrap; width: 1%; }
+  </style>
+</head>
+<body data-page="api.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">Integrations &amp; API</div>
+        <h1>API reference</h1>
+        <p class="lede">
+          The HTTP surface of TalentOrigin: one versioned prefix, bearer JWTs, RFC 9457 problem+json
+          errors, and every endpoint grouped by the domain that owns it. Requests and responses below
+          are taken from the running dev server and the route/service code, including the places where
+          the API deliberately answers <code>200</code> with <code>ok: false</code> instead of an
+          error.
+        </p>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            <b>Base URL</b> <code>http://localhost:8010/api/v1</code> ·
+            <b>Interactive schema</b> <a href="http://localhost:8010/docs">/docs</a> ·
+            <b>Spec</b> <code>/openapi.json</code> ·
+            <b>Health</b> <code>/healthz</code>, <code>/readyz</code>, <code>/metrics</code> (outside the
+            prefix, unauthenticated).
+          </p>
+        </div>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#connect">Base URL, auth and roles</a>
+          <a href="#errors">Error model</a>
+          <a href="#endpoints">Endpoint reference</a>
+          <a href="#examples">Worked examples</a>
+          <a href="#paging">Paging and limits</a>
+          <a href="#idempotency">Idempotency and retries</a>
+          <a href="#openapi">OpenAPI and source of truth</a>
+        </div>
+
+        <h2 id="connect">Base URL, auth and roles</h2>
+        <p>
+          Three routers — <code>core</code>, <code>hiring</code>, <code>ops</code> — are mounted under
+          <code>settings.app.api_prefix</code>, which is <code>/api/v1</code> in
+          <code>config/app.yaml</code>. Paths in this page are relative to that prefix unless they start
+          with <code>/health</code>.
+        </p>
+
+        <p>
+          Authenticate once with <code>POST /auth/login</code> and send the returned token as
+          <code>Authorization: Bearer &lt;token&gt;</code>. Tokens are HS256 JWTs valid for 480 minutes,
+          carrying <code>sub</code>, <code>org</code>, <code>email</code>, <code>name</code>,
+          <code>roles</code>, <code>iat</code>, <code>exp</code>, <code>jti</code> and
+          <code>typ: "access"</code>. A missing, expired or malformed token is a
+          <code>401 unauthorized</code> problem, not a redirect.
+        </p>
+
+        <pre><code>POST /api/v1/auth/login
+{"email": "ramworkhub@gmail.com", "password": "***", "org_slug": "acme"}
+
+200 {
+  "token": "eyJhbGciOiJIUzI1NiIs…",
+  "user": {
+    "id": "usr_ramkee", "org_id": "org_acme",
+    "email": "ramworkhub@gmail.com", "name": "Ramkee Pothula",
+    "designation": "Talent Acquisition Leader",
+    "roles": ["platform_admin", "ta_lead", "recruiter", "hiring_manager", "interviewer", "auditor"],
+    "permissions": ["*", "approval:decide", "audit:read", "candidate:profile_read", "…"]
+  }
+}</code></pre>
+
+        <p>
+          <code>org_slug</code> is optional; without it the service resolves the user's default
+          organisation (the seeded tenant is <code>acme</code>). The seeded dev identity
+          <code>ramworkhub@gmail.com</code> holds every role so one login can walk every gate — role
+          enforcement still happens server-side.
+        </p>
+
+        <div class="tw"><table>
+          <thead><tr><th>Role</th><th>Permissions (from <code>ROLE_PERMISSIONS</code>)</th></tr></thead>
+          <tbody>
+            <tr><td><b>platform_admin</b></td><td><code>*</code> — every permission, plus the role-gated admin endpoints (flags, users).</td></tr>
+            <tr><td><b>ta_lead</b></td><td>requisition read/create/update/launch · candidate read + profile_read · shortlist:decide · approval:decide · interview:read · offer:read · offer:approve · audit:read · sim:run · flag:read</td></tr>
+            <tr><td><b>recruiter</b></td><td>Same as ta_lead minus <code>audit:read</code>, <code>flag:read</code> and <code>offer:approve</code>.</td></tr>
+            <tr><td><b>hiring_manager</b></td><td>requisition:read · requisition:approve · candidate:read · candidate:profile_read · approval:decide · interview:read · offer:read · offer:approve</td></tr>
+            <tr><td><b>interviewer</b></td><td>candidate:read · interview:read · interview:feedback</td></tr>
+            <tr><td><b>auditor</b></td><td>candidate:read · audit:read · requisition:read · interview:read · offer:read</td></tr>
+          </tbody>
+        </table></div>
+
+        <p>
+          Approval decisions add a second, kind-specific rule on top of the permission check. The role
+          must appear in <code>APPROVAL_ROLES[kind]</code>; <code>platform_admin</code> bypasses it.
+        </p>
+
+        <div class="tw"><table>
+          <thead><tr><th>Approval kind</th><th>May decide</th></tr></thead>
+          <tbody>
+            <tr><td><code>jd_approval</code></td><td>hiring_manager, ta_lead</td></tr>
+            <tr><td><code>shortlist_approval</code></td><td>recruiter, ta_lead</td></tr>
+            <tr><td><code>outreach_approval</code></td><td>recruiter, ta_lead</td></tr>
+            <tr><td><code>interview_confirm</code></td><td>recruiter, ta_lead</td></tr>
+            <tr><td><code>hiring_decision</code></td><td>hiring_manager, ta_lead</td></tr>
+            <tr><td><code>offer_approval</code></td><td>ta_lead, hiring_manager</td></tr>
+            <tr><td><code>offer_release</code></td><td>ta_lead</td></tr>
+          </tbody>
+        </table></div>
+
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>Roles come from the token.</b> <code>decode_token()</code> rebuilds the principal from the
+            JWT's <code>roles</code> claim, so changing a user's roles does not affect tokens already
+            issued — the user keeps the old rights until the token expires or they log in again. Revoking
+            access therefore means rotating <code>security.jwt_secret</code> or deactivating the account
+            and waiting out the 8-hour window.
+          </p>
+        </div>
+
+        <p>
+          Every query is scoped by <code>org_id</code> from the token. A record that exists in another
+          tenant returns <code>404 not_found</code>, never <code>403</code>, so the API does not leak the
+          existence of other tenants' data.
+        </p>
+
+        <div class="diagram">
+          <svg viewBox="0 0 900 290" role="img" aria-label="Request lifecycle from client through middleware, auth dependency and service, to a JSON or problem+json response">
+            <defs>
+              <marker id="apiArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" class="dgm-arrow"></path>
+              </marker>
+            </defs>
+
+            <rect x="12" y="60" width="150" height="90" rx="10" class="dgm-box"></rect>
+            <text x="26" y="84" class="dgm-title">Client</text>
+            <text x="26" y="108" class="dgm-label">Bearer JWT</text>
+            <text x="26" y="128" class="dgm-label">JSON body</text>
+
+            <rect x="200" y="60" width="200" height="90" rx="10" class="dgm-box"></rect>
+            <text x="214" y="84" class="dgm-title">request_context</text>
+            <text x="214" y="108" class="dgm-label">x-request-id or uuid4</text>
+            <text x="214" y="128" class="dgm-label">trace_id in contextvars</text>
+
+            <rect x="440" y="60" width="190" height="90" rx="10" class="dgm-box"></rect>
+            <text x="454" y="84" class="dgm-title">principal_dep</text>
+            <text x="454" y="108" class="dgm-label">decode HS256 JWT</text>
+            <text x="454" y="128" class="dgm-label">org_id + roles</text>
+
+            <rect x="670" y="60" width="218" height="90" rx="10" class="dgm-accent"></rect>
+            <text x="684" y="84" class="dgm-title">Route → service</text>
+            <text x="684" y="108" class="dgm-label">principal.require(perm)</text>
+            <text x="684" y="128" class="dgm-label">tenant filter on org_id</text>
+
+            <line x1="162" y1="105" x2="192" y2="105" class="dgm-line" marker-end="url(#apiArrow)"></line>
+            <line x1="400" y1="105" x2="432" y2="105" class="dgm-line" marker-end="url(#apiArrow)"></line>
+            <line x1="630" y1="105" x2="662" y2="105" class="dgm-line" marker-end="url(#apiArrow)"></line>
+
+            <rect x="200" y="200" width="688" height="64" rx="10" class="dgm-box"></rect>
+            <text x="216" y="224" class="dgm-title">Response</text>
+            <text x="216" y="246" class="dgm-label">200 application/json  ·  4xx/5xx application/problem+json { type, title, status, code, detail, instance, trace_id }</text>
+
+            <line x1="779" y1="150" x2="779" y2="192" class="dgm-line" marker-end="url(#apiArrow)"></line>
+            <line x1="300" y1="150" x2="300" y2="192" class="dgm-line" marker-end="url(#apiArrow)"></line>
+            <text x="788" y="176" class="dgm-label">x-trace-id</text>
+          </svg>
+        </div>
+
+        <h2 id="errors">Error model</h2>
+        <p>
+          Every failure raised as a domain error comes back as RFC 9457
+          <code>application/problem+json</code>. The body always carries a stable machine
+          <code>code</code>, a human <code>detail</code>, the request <code>instance</code>, and the
+          <code>trace_id</code> that also appears in the <code>x-trace-id</code> response header and in
+          the logs.
+        </p>
+
+        <pre><code>HTTP/1.1 403 Forbidden
+Content-Type: application/problem+json
+x-trace-id: 6f1c0a9e5d3b4a7c9e2f8b1d4a6c0e37
+x-response-time-ms: 3.4
+
+{
+  "type": "about:blank",
+  "title": "Forbidden",
+  "status": 403,
+  "code": "forbidden",
+  "detail": "missing permission: requisition:update",
+  "instance": "/api/v1/sourcing/connectors/naukri",
+  "trace_id": "6f1c0a9e5d3b4a7c9e2f8b1d4a6c0e37"
+}</code></pre>
+
+        <div class="tw"><table>
+          <thead><tr><th>HTTP</th><th><code>code</code></th><th>Raised when</th></tr></thead>
+          <tbody>
+            <tr><td>401</td><td><code>unauthorized</code></td><td>No bearer token, expired token, bad signature, or <code>typ</code> is not <code>access</code>.</td></tr>
+            <tr><td>403</td><td><code>forbidden</code></td><td><code>principal.require()</code> fails, or a role gate (admin endpoints, approval kind) rejects the caller.</td></tr>
+            <tr><td>404</td><td><code>not_found</code></td><td>Record missing <em>or</em> owned by another organisation.</td></tr>
+            <tr><td>409</td><td><code>conflict</code></td><td>State clashes: launching a non-draft, editing a live requisition, deciding an approval twice, stale approval payload, no interview for a scorecard, duplicate user email.</td></tr>
+            <tr><td>409</td><td><code>invalid_transition</code></td><td>Engine state race — a run or approval moved between the check and the write.</td></tr>
+            <tr><td>422</td><td><code>validation_failed</code></td><td>Body/query validation (Pydantic) or domain validation: shortlist selection empty or outside the shortlist, negative quota, bad mode, &gt;5,000 pool rows.</td></tr>
+            <tr><td>500</td><td><code>configuration_error</code></td><td>A live adapter was called without complete credentials and the error escaped a route — connector <code>/test</code> and <code>/sync</code> catch it and return <code>200</code> with <code>ok: false</code> instead.</td></tr>
+            <tr><td>500</td><td><code>internal_error</code></td><td>Anything unhandled. The body stays generic; the trace id ties it to the logged stack.</td></tr>
+          </tbody>
+        </table></div>
+
+        <p>
+          Validation failures add an <code>errors[]</code> array (first 10 entries) from the validator,
+          and domain errors may add their own <code>details</code> under <code>errors</code>:
+        </p>
+
+        <pre><code>{
+  "type": "about:blank",
+  "title": "Validation Failed",
+  "status": 422,
+  "code": "validation_failed",
+  "detail": "select at least one candidate to approve",
+  "instance": "/api/v1/approvals/apr_1m8gx91ka3bxyre23v/decide",
+  "trace_id": "b0d4f6a21c8e4d7f9a3e5c1b7d2f8a46"
+}</code></pre>
+
+        <p>
+          Two codes are defined but not produced by any route today: <code>policy_denied</code> (the
+          agent tool boundary records a denied call on the run) and <code>budget_exceeded</code> (a
+          budget breach parks the run as <code>paused_budget</code> rather than failing the HTTP call).
+          <code>trace_id</code> is <code>null</code> only when a problem is produced outside a request
+          context, such as from a background task.
+        </p>
+
+        <h2 id="endpoints">Endpoint reference</h2>
+        <p>
+          Permission column: <b>auth</b> means any valid token; a <code>resource:action</code> value is
+          enforced by <code>principal.require()</code> inside the service; <b>platform_admin</b> is a
+          role check, not a permission. Methods are exactly those registered on the routers.
+        </p>
+
+        <h3>Auth, meta and search</h3>
+        <div class="tw"><table class="api">
+          <thead><tr><th>Method</th><th>Path</th><th>Purpose</th><th>Permission</th></tr></thead>
+          <tbody>
+            <tr><td>POST</td><td><code>/auth/login</code></td><td>Email + password (+ optional <code>org_slug</code>) → JWT and the caller's roles/permissions.</td><td>none</td></tr>
+            <tr><td>GET</td><td><code>/auth/me</code></td><td>Current principal, designation, roles, sorted permissions.</td><td>auth</td></tr>
+            <tr><td>GET</td><td><code>/meta</code></td><td>Workflow definitions, agent policies and flags, environment, simulation settings.</td><td>auth</td></tr>
+            <tr><td>GET</td><td><code>/search?q=</code></td><td>Command-palette search over requisitions, candidates and runs; terms shorter than 2 chars return empty lists, 6 hits per type.</td><td>auth</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Requisitions</h3>
+        <div class="tw"><table class="api">
+          <thead><tr><th>Method</th><th>Path</th><th>Purpose</th><th>Permission</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/requisitions</code></td><td>List with per-stage aggregates. Filters <code>status</code>, <code>q</code>; <code>limit</code> ≤200, <code>offset</code>.</td><td>requisition:read</td></tr>
+            <tr><td>POST</td><td><code>/requisitions</code></td><td>Create a draft (201). <code>title</code> required; <code>min_experience</code> may not exceed <code>max_experience</code>.</td><td>requisition:create</td></tr>
+            <tr><td>GET</td><td><code>/requisitions/{id}</code></td><td>Requisition + run (with context) + approvals + applications + funnel + <code>sourcing</code> mix.</td><td>requisition:read</td></tr>
+            <tr><td>PATCH</td><td><code>/requisitions/{id}</code></td><td>Edit a draft or on-hold requisition; anything else is 409.</td><td>requisition:update</td></tr>
+            <tr><td>POST</td><td><code>/requisitions/{id}/launch</code></td><td>Start <code>requisition_pipeline</code>. 409 unless draft; 422 without a description or at least one skill.</td><td>requisition:launch</td></tr>
+            <tr><td>POST</td><td><code>/requisitions/{id}/close?reason=</code></td><td>Close the requisition and cancel its run.</td><td>requisition:update</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Candidates and applications</h3>
+        <div class="tw"><table class="api">
+          <thead><tr><th>Method</th><th>Path</th><th>Purpose</th><th>Permission</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/candidates</code></td><td>Applications across requisitions. Filters <code>q</code>, <code>requisition_id</code>, <code>stage</code>; <code>limit</code> ≤200, <code>offset</code>.</td><td>candidate:read</td></tr>
+            <tr><td>GET</td><td><code>/candidates/{id}</code></td><td>Full profile with revealed contact details; writes a <code>candidate.profile_viewed</code> audit entry.</td><td>candidate:profile_read</td></tr>
+            <tr><td>GET</td><td><code>/applications/{id}</code></td><td>Application + conversation + interviews + offers + run; writes an <code>application.viewed</code> audit entry.</td><td>candidate:read</td></tr>
+            <tr><td>PATCH</td><td><code>/applications/{id}/stage</code></td><td>Manual move to <code>rejected</code>, <code>withdrawn</code> or <code>hired</code> only, with a reason. Any other target is 422, an invalid source stage 409; reject/withdraw cancel open runs.</td><td>shortlist:decide</td></tr>
+            <tr><td>POST</td><td><code>/applications/{id}/feedback</code></td><td>Record an interview scorecard (outcome <code>proceed|hold|reject</code>, scores 1–5) and resume the lifecycle. 409 when no interview exists.</td><td>candidate:read</td></tr>
+            <tr><td>POST</td><td><code>/applications/{id}/offer</code></td><td>Start <code>offer_pipeline</code>, optional <code>ctc</code>. 409 unless the application is at interview/response/contacted/approved.</td><td>offer:approve <em>or</em> shortlist:decide</td></tr>
+            <tr><td>POST</td><td><code>/applications/{id}/simulate-reply</code></td><td>Inject a candidate reply to unblock a waiting outreach run. Simulation aid, not a production ingress.</td><td>sim:run</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Approvals</h3>
+        <div class="tw"><table class="api">
+          <thead><tr><th>Method</th><th>Path</th><th>Purpose</th><th>Permission</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/approvals?status=pending</code></td><td>HITL inbox. <code>status</code> defaults to <code>pending</code>; <code>all</code> returns everything. The route asks for 100 rows (service cap 200), ordered by <code>due_at</code>. Each item carries <code>payload</code>, <code>subject</code> and <code>can_decide</code>.</td><td>auth</td></tr>
+            <tr><td>GET</td><td><code>/approvals/{id}</code></td><td>One approval with the same enrichment.</td><td>auth</td></tr>
+            <tr><td>POST</td><td><code>/approvals/{id}/decide</code></td><td>Approve/reject with a note and an optional <code>decision</code> object (e.g. <code>selected[]</code>). 409 if already decided or the payload hash changed.</td><td>role per kind</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Delivery: interviews, offers, communications</h3>
+        <div class="tw"><table class="api">
+          <thead><tr><th>Method</th><th>Path</th><th>Purpose</th><th>Permission</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/interviews</code></td><td>Interviews grouped for the schedule view. Filters <code>status</code>, <code>requisition_id</code>; <code>limit</code> ≤300.</td><td>interview:read</td></tr>
+            <tr><td>GET</td><td><code>/offers</code></td><td>Offers with candidate, approval state and pipeline value. Filter <code>status</code>; <code>limit</code> ≤300.</td><td>offer:read</td></tr>
+            <tr><td>GET</td><td><code>/communications</code></td><td>Message feed. Filters <code>direction</code>, <code>channel</code>; <code>limit</code> ≤400.</td><td>candidate:read</td></tr>
+            <tr><td>GET</td><td><code>/conversations</code></td><td>Runs waiting on a candidate reply.</td><td>candidate:read</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Workflows and analytics</h3>
+        <div class="tw"><table class="api">
+          <thead><tr><th>Method</th><th>Path</th><th>Purpose</th><th>Permission</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/workflows/runs</code></td><td>Run explorer. Filters <code>status</code>, <code>definition</code>, <code>subject_id</code>; <code>limit</code> ≤300. Returns <code>items</code>, <code>counts</code> and <code>total</code>.</td><td>auth</td></tr>
+            <tr><td>GET</td><td><code>/workflows/runs/{id}</code></td><td>Steps, events, child runs and the full run context.</td><td>auth</td></tr>
+            <tr><td>POST</td><td><code>/workflows/runs/{id}/retry</code></td><td>Retry a failed or budget-paused run from its current node.</td><td>sim:run</td></tr>
+            <tr><td>POST</td><td><code>/workflows/runs/{id}/resume-budget</code></td><td>Raise <code>max_cost_usd</code> by $0.50 and resume a <code>paused_budget</code> run.</td><td>sim:run</td></tr>
+            <tr><td>GET</td><td><code>/analytics/summary</code></td><td>Funnel, agent step metrics, source mix, per-requisition table, 14-day trend, stage age, audit feed.</td><td>auth</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Sourcing</h3>
+        <div class="tw"><table class="api">
+          <thead><tr><th>Method</th><th>Path</th><th>Purpose</th><th>Permission</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/sourcing/catalog</code></td><td>Vendor catalog: access model, capabilities, credential fields, docs URL, modes.</td><td>requisition:read</td></tr>
+            <tr><td>GET</td><td><code>/sourcing/connectors</code></td><td>Per-connector state, masked config, quota, last test, <code>estimated_spend_usd</code>.</td><td>auth</td></tr>
+            <tr><td>PUT</td><td><code>/sourcing/connectors/{key}</code></td><td>Mode, credentials (encrypted on write), partner id, region, api version, paths, daily quota, cost, enabled, notes. Hot-swaps the adapter.</td><td>requisition:update</td></tr>
+            <tr><td>PATCH</td><td><code>/sourcing/connectors/{key}</code></td><td>Enable/disable. Enabling needs <code>requisition:update</code>; disabling needs <code>flag:read</code>.</td><td>as noted</td></tr>
+            <tr><td>GET</td><td><code>/sourcing/connectors/{key}/readiness?mode=</code></td><td>Static go-live checklist with <code>failures</code>, <code>warnings</code>, <code>next_actions</code>. No network call.</td><td>requisition:read</td></tr>
+            <tr><td>POST</td><td><code>/sourcing/connectors/{key}/test</code></td><td>Health + 5-profile probe: <code>checks[]</code>, latency, <code>profiles_found</code>, 3-name sample. Works on a disabled connector.</td><td>requisition:update</td></tr>
+            <tr><td>POST</td><td><code>/sourcing/connectors/{key}/sync</code></td><td>Pull profiles, optionally scoped by <code>requisition_id</code>; enforces quota and records cost.</td><td>requisition:update</td></tr>
+            <tr><td>GET</td><td><code>/sourcing/pool</code></td><td>Talent-pool total plus the 50 most recent rows.</td><td>candidate:read</td></tr>
+            <tr><td>POST</td><td><code>/sourcing/pool/import</code></td><td>Import up to 5,000 CSV rows, optional <code>source</code> label.</td><td>requisition:update</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Administration</h3>
+        <div class="tw"><table class="api">
+          <thead><tr><th>Method</th><th>Path</th><th>Purpose</th><th>Permission</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/admin/flags</code></td><td>Flags with config default, tenant override, owner, description, expiry.</td><td>flag:read</td></tr>
+            <tr><td>PATCH</td><td><code>/admin/flags/{key}</code></td><td>Per-tenant flag override, audited.</td><td>platform_admin</td></tr>
+            <tr><td>GET</td><td><code>/admin/users</code></td><td>Users, roles, active state, last login.</td><td>flag:read</td></tr>
+            <tr><td>POST</td><td><code>/admin/users</code></td><td>Create a user (201); returns a one-time <code>temporary_password</code> when none is supplied.</td><td>platform_admin</td></tr>
+            <tr><td>PATCH</td><td><code>/admin/users/{id}</code></td><td>Change roles or active state. Cannot change your own roles or deactivate yourself.</td><td>platform_admin</td></tr>
+            <tr><td>GET</td><td><code>/admin/audit?limit=</code></td><td>Audit feed with actor, action, entity, before/after hashes, trace id. Default 100, capped at 500.</td><td>audit:read</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Simulation and operations</h3>
+        <div class="tw"><table class="api">
+          <thead><tr><th>Method</th><th>Path</th><th>Purpose</th><th>Permission</th></tr></thead>
+          <tbody>
+            <tr><td>POST</td><td><code>/sim/run</code></td><td>Deterministic requirement → offer scenario. 403 when <code>env = prod</code>.</td><td>sim:run</td></tr>
+            <tr><td>GET</td><td><code>/sim/status?requisition_id=</code></td><td>Scenario progress for a requisition.</td><td>auth</td></tr>
+            <tr><td>GET</td><td><code>/healthz</code></td><td>Liveness and environment. Outside the prefix, no auth.</td><td>none</td></tr>
+            <tr><td>GET</td><td><code>/readyz</code></td><td>Database ping; 503 when unreachable. Outside the prefix.</td><td>none</td></tr>
+            <tr><td>GET</td><td><code>/metrics</code></td><td>Prometheus text: application count and run counts per status. Outside the prefix.</td><td>none</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="examples">Worked examples</h2>
+        <p>
+          Every example assumes <code>TOKEN</code> holds a valid JWT and uses the seeded dev identity.
+          Responses are trimmed to the fields that matter; ids and timings come from a real run on the
+          local server.
+        </p>
+
+        <h3>1 · Log in and keep the token</h3>
+        <pre><code>TOKEN=$(curl -s -X POST http://localhost:8010/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"ramworkhub@gmail.com","password":"***"}' \
+  | python -c 'import sys,json; print(json.load(sys.stdin)["token"])')
+
+curl -s http://localhost:8010/api/v1/auth/me -H "Authorization: Bearer $TOKEN"</code></pre>
+
+        <h3>2 · Create a requisition and launch it</h3>
+        <pre><code>curl -s -X POST http://localhost:8010/api/v1/requisitions \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{
+    "title": "Senior Java Engineer",
+    "client": "TalentOrigin",
+    "description": "BFSI platform. Must have: Java, Spring Boot, AWS. 5-8 years. Hybrid, Hyderabad.",
+    "location": "Hyderabad",
+    "work_mode": "hybrid",
+    "min_experience": 5,
+    "max_experience": 8,
+    "positions": 2,
+    "notice_preference": 60
+  }'
+
+201 {
+  "id": "req_1m8gx8r6ehrftv50ng",
+  "title": "Senior Java Engineer",
+  "status": "draft",
+  "skills": [],
+  "run_id": null,
+  "created_at": "2026-11-28T11:05:02.318441+00:00"
+}
+
+curl -s -X POST http://localhost:8010/api/v1/requisitions/req_1m8gx8r6ehrftv50ng/launch \
+  -H "Authorization: Bearer $TOKEN"
+
+200 {
+  "run": {
+    "id": "run_1m8gx8r76wgbjz659g",
+    "definition_key": "requisition_pipeline",
+    "status": "waiting_approval",
+    "current_node": "gate_jd",
+    "awaiting_approval_id": "apr_1m8gx8qp1s0t4b7m2c9"
+  },
+  "requisition": {"id": "req_1m8gx8r6ehrftv50ng", "status": "pending_approval"},
+  "status": "waiting_approval"
+}</code></pre>
+        <p>
+          <code>launch</code> ticks the pipeline synchronously until it blocks: intake and JD drafting
+          run, then the run parks on the JD gate. A second launch of the same requisition is a
+          <code>409 conflict</code> — launch is one-shot.
+        </p>
+
+        <h3>3 · Decide a shortlist approval with a selection</h3>
+        <p>
+          <code>shortlist_approval</code> is the one gate that requires a decision payload: the reviewer
+          picks which shortlisted applications proceed. <code>payload.candidates[].application_id</code>
+          defines the valid set; anything outside it is a 422, and an empty selection is a 422 too.
+        </p>
+        <pre><code>curl -s "http://localhost:8010/api/v1/approvals?status=pending" \
+  -H "Authorization: Bearer $TOKEN"
+
+200 {
+  "items": [{
+    "id": "apr_1m8gx91ka3bxyre23v",
+    "kind": "shortlist_approval",
+    "status": "pending",
+    "payload": {
+      "requisition_id": "req_1m8gx8r6ehrftv50ng",
+      "require_selection": true,
+      "candidates": [{"application_id": "app_1m8gx8tvf22zb79wts", "score": 82.0, "…": "…"}]
+    },
+    "can_decide": true
+  }],
+  "total": 1
+}
+
+curl -s -X POST http://localhost:8010/api/v1/approvals/apr_1m8gx91ka3bxyre23v/decide \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{
+    "approved": true,
+    "note": "Two strongest profiles; proceed to outreach.",
+    "decision": {"selected": ["app_1m8gx8tvf22zb79wts", "app_1m8gx8tsjc98yvpj9h"]}
+  }'
+
+200 {
+  "approval": {
+    "id": "apr_1m8gx91ka3bxyre23v",
+    "kind": "shortlist_approval",
+    "status": "approved",
+    "decision": {"selected": ["app_1m8gx8tvf22zb79wts", "app_1m8gx8tsjc98yvpj9h"]}
+  },
+  "run_status": "waiting_approval"
+}</code></pre>
+        <p>
+          <code>run_status</code> is whatever the engine's next tick returned. Here the outreach drafts
+          are produced and the following <code>outreach_approval</code> gate re-blocks the run, so it is
+          <code>waiting_approval</code> again rather than <code>running</code>.
+        </p>
+
+        <h3>4 · Test a connector</h3>
+        <pre><code>curl -s -X POST http://localhost:8010/api/v1/sourcing/connectors/hn/test \
+  -H "Authorization: Bearer $TOKEN"
+
+200 {
+  "ok": true,
+  "latency_ms": 1187,
+  "profiles_found": 5,
+  "checks": [
+    {"name": "reachable", "status": "pass", "detail": "{'thread': 'Ask HN: Who wants to be hired? (November 2026)', 'thread_url': 'https://news.ycombinator.com/item?id=…', 'note': 'public HN thread via Algolia; no credentials'}"},
+    {"name": "schema", "status": "pass", "detail": "5 profiles carried name, email and external_id"},
+    {"name": "profiles", "status": "pass", "detail": "5 profiles returned in 1063 ms"}
+  ],
+  "sample": [
+    {"name": "vivek9patel", "title": "Backend engineer, 8 years", "location": "Bengaluru (remote)"},
+    {"name": "whoishiding", "title": "Platform engineer", "location": "Pune"}
+  ]
+}</code></pre>
+        <p>
+          <code>sample</code> is the first three profiles the probe returned — two are shown here.
+          A failing probe returns <code>200</code> with <code>ok: false</code>, a failed
+          <code>check</code> and an <code>error</code> string — not a 4xx or 5xx. Unconfigured live
+          connectors fail on <code>configuration</code> and never attempt the call:
+          <code>&#123;"ok": false, "checks": [&#123;"name": "configuration", "status": "fail", …&#125;]&#125;</code>.
+        </p>
+
+        <h3>5 · Import a talent pool</h3>
+        <pre><code>curl -s -X POST http://localhost:8010/api/v1/sourcing/pool/import \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{
+    "source": "agency_shortlist_nov",
+    "rows": [
+      {"name": "Ananya Rao", "email": "ananya@example.net", "location": "Hyderabad",
+       "title": "Senior Java Engineer", "employer": "Contoso", "experience": 7.5,
+       "notice_days": 45, "skills": "Java;Spring Boot;AWS", "domains": "BFSI"},
+      {"name": "Rahul Menon", "email": "rahul@example.net", "experience": 6,
+       "skills": "Java,Kafka,AWS"}
+    ]
+  }'
+
+200 {
+  "imported": 2,
+  "updated": 0,
+  "skipped": 0,
+  "errors": [],
+  "pool_size": 3
+}</code></pre>
+        <p>
+          <code>updated</code> counts rows whose email hash already existed in this organisation.
+          <code>errors[]</code> lists up to 50 rejected rows with <code>row</code>, <code>reason</code>
+          and <code>name</code>; the rest of the upload still lands.
+        </p>
+
+        <h3>6 · Read the analytics summary</h3>
+        <pre><code>curl -s http://localhost:8010/api/v1/analytics/summary \
+  -H "Authorization: Bearer $TOKEN"
+
+200 {
+  "requisitions": {"draft": 2, "outreach": 1},
+  "stages": {"approved": 2, "rejected": 18, "screened": 5},
+  "funnel": [
+    {"stage": "sourced", "count": 25},
+    {"stage": "recommended", "count": 6},
+    {"stage": "shortlisted", "count": 2},
+    {"stage": "contacted", "count": 0},
+    {"stage": "responded", "count": 0},
+    {"stage": "interview", "count": 0},
+    {"stage": "offer", "count": 0}
+  ],
+  "pending_approvals": 1,
+  "active_runs": 1,
+  "failed_runs": 0,
+  "shortlist_rate": 0.333,
+  "time_to_shortlist_days": 0.0,
+  "sources": {"hn": 25},
+  "agents": [{"agent": "sourcing", "steps": 1, "avg_ms": 2573, "cost_usd": 0.0}],
+  "by_requisition": [{"id": "req_1m8gx8r6ehrftv50ng", "title": "HN Live Java Engineer", "status": "outreach", "sourced": 25, "shortlisted": 2, "interview": 0, "offer": 0}],
+  "trend": [{"date": "2026-11-28", "count": 25}],
+  "stage_age_days": {"screened": 0.2, "rejected": 0.2, "approved": 0.2},
+  "activity": [{"action": "auth.login", "entity_type": "user", "…": "…"}]
+}</code></pre>
+        <p>
+          <code>recommended</code> means <code>match_score ≥ 55</code>; <code>sources</code> is the
+          <code>CandidateSource</code> channel mix; <code>shortlist_rate</code> is
+          <code>shortlisted / recommended</code> and is <code>null</code> when nothing was recommended.
+          Values above are from the seeded demo workspace and will drift as you run pipelines.
+        </p>
+
+        <h2 id="paging">Paging and limits</h2>
+        <p>
+          There is no cursor API. List endpoints return an <code>items</code> array; only requisitions
+          and candidates implement <code>offset</code>, and only they return a true table
+          <code>total</code>. Everything else caps the query and leaves the rest to filters.
+        </p>
+
+        <div class="tw"><table>
+          <thead><tr><th>Endpoint</th><th>Default</th><th>Maximum</th><th>Paging / envelope</th></tr></thead>
+          <tbody>
+            <tr><td><code>GET /requisitions</code></td><td>50</td><td>200</td><td><code>offset</code>; returns <code>items</code>, <code>total</code>, <code>limit</code>, <code>offset</code>.</td></tr>
+            <tr><td><code>GET /candidates</code></td><td>50</td><td>200</td><td><code>offset</code>; returns <code>items</code> + <code>total</code>.</td></tr>
+            <tr><td><code>GET /workflows/runs</code></td><td>100</td><td>300</td><td>No offset. <code>total</code> is the number of rows returned; <code>counts</code> holds per-status totals for the org.</td></tr>
+            <tr><td><code>GET /interviews</code>, <code>GET /offers</code></td><td>100</td><td>300</td><td>No offset; filter by status or requisition.</td></tr>
+            <tr><td><code>GET /communications</code></td><td>150</td><td>400</td><td>No offset; filter by <code>direction</code> and <code>channel</code>.</td></tr>
+            <tr><td><code>GET /approvals</code></td><td>100 rows</td><td>200 rows</td><td>No <code>limit</code> parameter; <code>status</code> filter only, ordered by <code>due_at</code>.</td></tr>
+            <tr><td><code>GET /admin/audit</code></td><td>100</td><td>500</td><td>No offset; newest first.</td></tr>
+            <tr><td><code>GET /sourcing/pool</code></td><td>50 rows</td><td>50 rows</td><td>Returns <code>total</code> plus the 50 most recent entries.</td></tr>
+            <tr><td><code>GET /search</code></td><td>6 per type</td><td>6 per type</td><td>Terms under 2 characters short-circuit to empty lists; <code>q</code> is capped at 120 characters.</td></tr>
+          </tbody>
+        </table></div>
+
+        <p>
+          Request bodies are capped by their own rules rather than a global limit: 5,000 rows per pool
+          import, 4,000 characters per simulated reply, 500 characters of connector notes, quotas up to
+          1,000,000 and cost per profile up to $10,000.
+        </p>
+
+        <h2 id="idempotency">Idempotency and retries</h2>
+        <p>
+          The HTTP API does not accept an <code>Idempotency-Key</code> header. Idempotency is a property
+          of the orchestration engine, and it is stronger inside a run than at the edge:
+        </p>
+        <ul>
+          <li><b>Steps are keyed.</b> A step's key is <code>sha256(run | node | epoch | attempt)</code>;
+            re-executing a step finds the committed row and does not repeat its effects.</li>
+          <li><b>Sourcing effects are keyed per profile.</b> <code>idempotency_hint</code> is
+            <code>&lt;connector&gt;:&lt;external_id&gt;</code>, and candidates dedupe on
+            <code>sha256(lower(email))</code> per organisation. Re-syncing the same board converges on
+            the same candidate rows instead of duplicating people.</li>
+          <li><b>One application per (requisition, candidate).</b> Sourcing the same person into the same
+            requisition twice returns the existing application.</li>
+          <li><b>Gates are one-shot.</b> Deciding an approval twice is <code>409</code>, and the decision
+            is rejected if <code>payload_hash</code> no longer matches what was raised — a stale
+            shortlist cannot be waved through.</li>
+          <li><b>Launch is one-shot.</b> Only a <code>draft</code> requisition can be launched; a retry
+            after a successful launch is a <code>409</code> rather than a second run.</li>
+          <li><b>Rejection re-enters cleanly.</b> A rejected gate bumps the run's <code>epoch</code>, so
+            the re-drafted chain re-executes and older step keys are never reused.</li>
+          <li><b>Transient failures are retried by the engine</b>, with exponential backoff and a bounded
+            attempt count (3 by default). <code>configuration</code>, <code>validation</code>,
+            <code>policy</code> and <code>terminal</code> failures are not retried.</li>
+        </ul>
+
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>Two calls are intentionally not idempotent.</b>
+            <code>POST /sourcing/connectors/&#123;key&#125;/sync</code> adds the profiles it found to
+            <code>used_today</code> and stamps <code>last_sync_at</code> on every call, and
+            <code>POST …/test</code> stamps <code>last_test_at</code>. Candidate rows stay deduplicated,
+            but quota and spend move each time — retrying a sync is safe for data, not for budget.
+          </p>
+        </div>
+
+        <h2 id="openapi">OpenAPI and source of truth</h2>
+        <p>
+          FastAPI serves a generated schema at <code>/openapi.json</code> and Swagger UI at
+          <code>/docs</code>; both are live against the running app and cover every route on this page
+          with request models and response models where they are declared.
+        </p>
+        <p>
+          The schema does not describe permissions — <code>principal.require()</code> lives inside the
+          service layer, and several routes declare no dependency beyond the JWT. For authorisation,
+          tenant scoping and the <code>200 + ok:false</code> convention on connector probes, this page
+          and the services are the reference. The repository's
+          <code>docs/api.md</code> is the short-form table; <code>docs/linkedin-integration.md</code> is
+          the go-live runbook for the partner connector.
+        </p>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            Read endpoints that return tenant data with only a valid token — approvals, analytics, the
+            connector list, the run explorer — are scoped by <code>org_id</code> but not by a fine-grained
+            permission. Treat them as auditor-visible and keep the tenant boundary as the control.
+          </p>
+        </div>
+
+        <p>
+          For how the sourcing endpoints behave against real vendors — including the HN flow, CSV import
+          internals and LinkedIn's OAuth failure classes — see
+          <a href="sourcing.html">Sourcing &amp; connectors</a>.
+        </p>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

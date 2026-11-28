@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agents &amp; intelligence · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="agents.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">Agentic system</div>
+        <h1>Agents &amp; intelligence</h1>
+        <p class="lede">
+          Thirteen registered agent classes turn a requisition into a hire. Each one has a typed input
+          model, a typed output model, and a bounded set of tools. Scoring and knockouts are deterministic
+          functions of the evidence; approvals are explicit human decisions; the language model is an
+          optional phrasing layer that is off by default.
+        </p>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#catalogue">Agent catalogue</a>
+          <a href="#chain">The agent chain and its gates</a>
+          <a href="#taxonomy">Canonical skills and synonym normalisation</a>
+          <a href="#parsing">Parsing and seniority inference</a>
+          <a href="#matching">Evidence-based matching</a>
+          <a href="#screening">Screening, ranking and shortlist</a>
+          <a href="#engagement">Outreach and response classification</a>
+          <a href="#interview">Interview scorecard to recommendation</a>
+          <a href="#offer">Offer and preboarding</a>
+          <a href="#llm">Why LLM use is constrained</a>
+        </div>
+
+        <h2 id="catalogue">Agent catalogue</h2>
+        <p>
+          Every class lives in <code>backend/src/hiring/agents/</code> and registers itself with
+          <code>@register_agent</code> (or a trailing <code>register_agent(Class)</code>). The engine
+          resolves agents by key, validates the input model, and rejects an unknown key as a
+          configuration error rather than silently skipping the step.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:17%">Agent (key)</th>
+              <th style="width:20%">Role</th>
+              <th style="width:23%">Input</th>
+              <th style="width:25%">Output / effects</th>
+              <th style="width:15%">Intelligence</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>Requirement intake</b><br><code>requirement_intake</code></td>
+              <td>Turns a free-text requisition into structured criteria.</td>
+              <td>Title, description, location, experience band, positions, notice preference, declared skills.</td>
+              <td><code>parsed</code> (titles, must/nice, domains, seniority) and <code>criteria</code> (knockouts, screening questions). Effect <code>update_requisition</code>.</td>
+              <td>Rules + taxonomy. No LLM.</td>
+            </tr>
+            <tr>
+              <td><b>JD intelligence</b><br><code>jd_intelligence</code></td>
+              <td>Drafts the job description and a Boolean search string.</td>
+              <td>Title, client, location, description, parsed criteria.</td>
+              <td><code>jd</code> (summary, responsibilities, must/nice, benefits) and <code>criteria</code> with <code>boolean</code>. Effect <code>update_requisition</code>.</td>
+              <td>Template by default; LLM phrasing behind <code>agents.llm_enrichment</code>.</td>
+            </tr>
+            <tr>
+              <td><b>Sourcing</b><br><code>sourcing</code></td>
+              <td>Queries enabled connectors, dedupes profiles, optionally broadens.</td>
+              <td>Criteria, parsed titles, connector keys, limit, exclusions.</td>
+              <td><code>sourced</code>, <code>per_connector</code>, <code>boolean</code>. One <code>source_candidate</code> effect per profile; creates candidate, resume, source row and application.</td>
+              <td>Deterministic adapter queries and dedupe.</td>
+            </tr>
+            <tr>
+              <td><b>Resume parsing</b><br><code>resume_parsing</code></td>
+              <td>Extracts a structured profile from resume text.</td>
+              <td>Application, candidate snapshot, resume text.</td>
+              <td><code>parsed</code> profile plus a field-coverage <code>confidence</code>. Effect <code>record_parse</code>.</td>
+              <td>Regex, taxonomy and heuristics. No LLM.</td>
+            </tr>
+            <tr>
+              <td><b>Matching</b><br><code>matching</code></td>
+              <td>Scores job-relevant evidence and names the gaps.</td>
+              <td>Criteria, requisition, candidate, parsed profile, resume text, parse confidence.</td>
+              <td><code>score</code>, <code>breakdown</code>, <code>matched_skills</code>, <code>missing_skills</code>, <code>gaps</code>, <code>recommendation</code>, <code>confidence</code>. Effect <code>record_match</code>.</td>
+              <td>Deterministic weighted scoring.</td>
+            </tr>
+            <tr>
+              <td><b>Screening</b><br><code>screening</code></td>
+              <td>Applies knockouts and raises review flags.</td>
+              <td>Criteria, match output, parsed profile, candidate.</td>
+              <td><code>passed</code>, <code>needs_review</code>, <code>flags</code>, <code>missing_info</code>, <code>questions</code>. Effect <code>record_screening</code>.</td>
+              <td>Deterministic thresholds.</td>
+            </tr>
+            <tr>
+              <td><b>Shortlist</b><br><code>shortlist</code></td>
+              <td>Ranks candidates above the evidence floor and caps the list.</td>
+              <td>All applications for the requisition with their match scores, plus <code>max_shortlist</code>.</td>
+              <td>Ranked <code>shortlist</code>, <code>total_considered</code>, <code>total_recommended</code>. No direct effect; the approval gate writes the selection.</td>
+              <td>Sort and filter only.</td>
+            </tr>
+            <tr>
+              <td><b>Candidate engagement</b><br><code>candidate_engagement</code></td>
+              <td>Drafts personalised outreach, then sends approved drafts.</td>
+              <td>Mode <code>draft</code> or <code>send</code>, requisition, criteria, targets or drafts, channel.</td>
+              <td>Drafts or a sent count. Effects <code>draft_message</code> or <code>send_message</code>.</td>
+              <td>Template copy. No LLM.</td>
+            </tr>
+            <tr>
+              <td><b>Interview scheduling</b><br><code>interview_scheduling</code></td>
+              <td>Finds mutually free slots and proposes the earliest.</td>
+              <td>Application, candidate, requisition, interviewer ids, duration.</td>
+              <td><code>proposed</code> slots and <code>chosen</code>. Effect <code>schedule_interview</code>.</td>
+              <td>Calendar port lookup and filtering.</td>
+            </tr>
+            <tr>
+              <td><b>Response classification</b><br><code>response_classifier</code></td>
+              <td>Classifies a candidate reply and extracts notice and CTC.</td>
+              <td>Application, message, candidate.</td>
+              <td><code>intent</code>, <code>confidence</code>, <code>notice_days</code>, <code>expected_ctc</code>. Effect <code>update_stage</code> to <code>responded</code>.</td>
+              <td>Keyword rules; optional LLM refinement behind the same flag.</td>
+            </tr>
+            <tr>
+              <td><b>Interview intelligence</b><br><code>interview_intelligence</code></td>
+              <td>Turns a 1–5 panel scorecard into a recommendation and narrative.</td>
+              <td>Application, candidate, requisition, feedback signal.</td>
+              <td><code>summary</code>, <code>score_avg</code>, <code>recommendation</code>, <code>scores</code>, <code>strengths</code>, <code>concerns</code>. No effects.</td>
+              <td>Deterministic average and thresholds.</td>
+            </tr>
+            <tr>
+              <td><b>Offer management</b><br><code>offer_management</code></td>
+              <td>Drafts the offer letter and compensation breakup.</td>
+              <td>Application, candidate, requisition, CTC, breakup, joining date.</td>
+              <td><code>letter</code>, <code>ctc</code>. Effect <code>draft_offer</code> at <code>pending_approval</code>.</td>
+              <td>Template arithmetic (85% fixed / 15% variable by default).</td>
+            </tr>
+            <tr>
+              <td><b>Preboarding</b><br><code>preboarding</code></td>
+              <td>Sends the welcome pack and closes the application as hired.</td>
+              <td>Application, candidate, requisition, offer, joining date.</td>
+              <td>Welcome <code>message</code>. Effects <code>send_message</code> and <code>update_stage</code> to <code>hired</code>.</td>
+              <td>Template copy.</td>
+            </tr>
+          </tbody>
+        </table>
+        </div>
+        <div class="callout info">
+          <span class="ic">i</span>
+          <div>
+          <p>
+            <b>Count note.</b> The documentation home page quotes 13 agents. The registry exposes 13 keys:
+            the eleven headline agents plus <code>screening</code> (the per-candidate knockout step) and
+            <code>offer_management</code> (the offer drafter). All 13 are registered and all 13 are
+            referenced by the workflow definitions, so this catalogue lists all of them.
+          </p>
+          <p style="margin-top:8px">
+            <b>Authority is separate from implementation.</b> Twelve of the thirteen keys have a policy
+            row in <code>config/agents.yaml</code> declaring an autonomy mode and an allowed tool list.
+            <code>shortlist</code> has no row because it calls no tools; its selection is applied by the
+            shortlist gate, not by the agent. Any future tool call from that agent would fail closed,
+            because <code>PolicyEngine.policy('shortlist')</code> raises rather than defaulting to allow.
+          </p>
+          </div>
+        </div>
+
+        <h2 id="chain">The agent chain and its gates</h2>
+        <p>
+          A requisition run moves through intake, JD drafting, sourcing, per-candidate screening,
+          shortlisting and outreach. Gates are first-class nodes, not callbacks: a gate parks the run in
+          <code>waiting_approval</code> and resumes it only after a recorded decision. Three of the six
+          gates sit on this run; the conversation run's confirm, decision and offer gates are on
+          <a href="workflows.html#gates">Workflows &amp; lifecycle</a>. Every application sourced by the
+          fan-out becomes an independent child run with its own definition and budget.
+        </p>
+
+        <div class="diagram">
+          <svg style="min-width:640px" viewBox="0 0 940 320" role="img" aria-label="Requisition agent chain: intake, JD, JD gate, sourcing, fanout to per-candidate screening, join, shortlist, shortlist gate, outreach draft, outreach gate, send, and a candidate outreach run.">
+            <defs>
+              <marker id="arw-chain-a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0 0 L8 4 L0 8 z" class="dgm-arrow"></path>
+              </marker>
+            </defs>
+
+            <text x="10" y="16" class="dgm-label">REQUISITION RUN</text>
+
+            <rect x="10" y="26" width="130" height="50" rx="9" class="dgm-box"></rect>
+            <text x="75" y="46" text-anchor="middle" class="dgm-title">intake</text>
+            <text x="75" y="62" text-anchor="middle" class="dgm-label">requirement_intake</text>
+
+            <rect x="160" y="26" width="130" height="50" rx="9" class="dgm-box"></rect>
+            <text x="225" y="46" text-anchor="middle" class="dgm-title">jd</text>
+            <text x="225" y="62" text-anchor="middle" class="dgm-label">jd_intelligence</text>
+
+            <rect x="310" y="26" width="130" height="50" rx="9" class="dgm-accent"></rect>
+            <text x="375" y="44" text-anchor="middle" class="dgm-label">GATE · 24 h</text>
+            <text x="375" y="60" text-anchor="middle" class="dgm-title">jd_approval</text>
+
+            <rect x="460" y="26" width="130" height="50" rx="9" class="dgm-box"></rect>
+            <text x="525" y="46" text-anchor="middle" class="dgm-title">source</text>
+            <text x="525" y="62" text-anchor="middle" class="dgm-label">sourcing</text>
+
+            <rect x="610" y="26" width="130" height="50" rx="9" class="dgm-box"></rect>
+            <text x="675" y="46" text-anchor="middle" class="dgm-title">fanout</text>
+            <text x="675" y="62" text-anchor="middle" class="dgm-label">one child per application</text>
+
+            <line x1="140" y1="51" x2="158" y2="51" class="dgm-line" marker-end="url(#arw-chain-a)"></line>
+            <line x1="290" y1="51" x2="308" y2="51" class="dgm-line" marker-end="url(#arw-chain-a)"></line>
+            <line x1="440" y1="51" x2="458" y2="51" class="dgm-line" marker-end="url(#arw-chain-a)"></line>
+            <line x1="590" y1="51" x2="608" y2="51" class="dgm-line" marker-end="url(#arw-chain-a)"></line>
+
+            <path d="M640 76 L566 112" fill="none" class="dgm-line" marker-end="url(#arw-chain-a)"></path>
+            <text x="640" y="98" class="dgm-label">spawn</text>
+
+            <rect x="10" y="112" width="560" height="78" rx="10" fill="none" stroke-dasharray="4 4" class="dgm-line"></rect>
+            <text x="22" y="130" class="dgm-label">child run · candidate_screening v1 · one per sourced application</text>
+
+            <rect x="22" y="140" width="120" height="38" rx="8" class="dgm-box"></rect>
+            <text x="82" y="163" text-anchor="middle" class="dgm-title">parse</text>
+
+            <rect x="172" y="140" width="120" height="38" rx="8" class="dgm-box"></rect>
+            <text x="232" y="163" text-anchor="middle" class="dgm-title">match</text>
+
+            <rect x="322" y="140" width="120" height="38" rx="8" class="dgm-box"></rect>
+            <text x="382" y="163" text-anchor="middle" class="dgm-title">screen</text>
+
+            <rect x="472" y="140" width="86" height="38" rx="8" class="dgm-box"></rect>
+            <text x="515" y="163" text-anchor="middle" class="dgm-label">end</text>
+
+            <line x1="142" y1="159" x2="170" y2="159" class="dgm-line" marker-end="url(#arw-chain-a)"></line>
+            <line x1="292" y1="159" x2="320" y2="159" class="dgm-line" marker-end="url(#arw-chain-a)"></line>
+            <line x1="442" y1="159" x2="470" y2="159" class="dgm-line" marker-end="url(#arw-chain-a)"></line>
+
+            <rect x="610" y="140" width="130" height="38" rx="8" class="dgm-box"></rect>
+            <text x="675" y="155" text-anchor="middle" class="dgm-title">join</text>
+            <text x="675" y="170" text-anchor="middle" class="dgm-label">polls children</text>
+
+            <line x1="558" y1="159" x2="608" y2="159" class="dgm-line" marker-end="url(#arw-chain-a)"></line>
+
+            <path d="M675 178 V215 H75 V248" fill="none" class="dgm-line" marker-end="url(#arw-chain-a)"></path>
+            <text x="686" y="211" class="dgm-label">children complete</text>
+
+            <rect x="10" y="250" width="130" height="50" rx="9" class="dgm-box"></rect>
+            <text x="75" y="270" text-anchor="middle" class="dgm-title">shortlist</text>
+            <text x="75" y="286" text-anchor="middle" class="dgm-label">rank ≥ floor</text>
+
+            <rect x="160" y="250" width="130" height="50" rx="9" class="dgm-accent"></rect>
+            <text x="225" y="268" text-anchor="middle" class="dgm-label">GATE · 48 h</text>
+            <text x="225" y="284" text-anchor="middle" class="dgm-title">shortlist_approval</text>
+
+            <rect x="310" y="250" width="130" height="50" rx="9" class="dgm-box"></rect>
+            <text x="375" y="270" text-anchor="middle" class="dgm-title">outreach_draft</text>
+            <text x="375" y="286" text-anchor="middle" class="dgm-label">candidate_engagement</text>
+
+            <rect x="460" y="250" width="130" height="50" rx="9" class="dgm-accent"></rect>
+            <text x="525" y="268" text-anchor="middle" class="dgm-label">GATE · 24 h</text>
+            <text x="525" y="284" text-anchor="middle" class="dgm-title">outreach_approval</text>
+
+            <rect x="610" y="250" width="130" height="50" rx="9" class="dgm-box"></rect>
+            <text x="675" y="270" text-anchor="middle" class="dgm-title">send</text>
+            <text x="675" y="286" text-anchor="middle" class="dgm-label">candidate_engagement</text>
+
+            <line x1="140" y1="275" x2="158" y2="275" class="dgm-line" marker-end="url(#arw-chain-a)"></line>
+            <line x1="290" y1="275" x2="308" y2="275" class="dgm-line" marker-end="url(#arw-chain-a)"></line>
+            <line x1="440" y1="275" x2="458" y2="275" class="dgm-line" marker-end="url(#arw-chain-a)"></line>
+            <line x1="590" y1="275" x2="608" y2="275" class="dgm-line" marker-end="url(#arw-chain-a)"></line>
+
+            <rect x="790" y="250" width="140" height="50" rx="9" class="dgm-box"></rect>
+            <text x="860" y="270" text-anchor="middle" class="dgm-title">candidate_outreach</text>
+            <text x="860" y="286" text-anchor="middle" class="dgm-label">child run, no wait</text>
+            <line x1="740" y1="275" x2="788" y2="275" class="dgm-line" marker-end="url(#arw-chain-a)"></line>
+          </svg>
+        </div>
+        <p>
+          Two rejection paths rewrite the run instead of ending it. Rejecting the JD returns the run to
+          <code>intake</code> with <code>context.epoch</code> incremented, so the re-drafted branch gets
+          fresh idempotency keys while the first gate's steps stay immutable. Rejecting the shortlist or
+          the outreach batch ends the run as <code>cancelled</code>; the candidate applications are left
+          untouched for a human to handle.
+        </p>
+
+        <h2 id="taxonomy">Canonical skills and synonym normalisation</h2>
+        <p>
+          <code>agents/taxonomy.py</code> is the single vocabulary shared by intake, parsing, matching and
+          screening: 66 canonical skills with 144 aliases, plus eight domains. The mapping is code, not
+          configuration, so widening it is a reviewed change that affects every pipeline at once.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:22%">Canonical</th><th>Representative aliases</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><b>Java</b></td><td><code>java</code>, <code>core java</code>, <code>java 8</code>, <code>java 11</code>, <code>java 17</code></td></tr>
+            <tr><td><b>Spring Boot</b></td><td><code>spring boot</code>, <code>springboot</code>, <code>spring-boot</code></td></tr>
+            <tr><td><b>Kubernetes</b></td><td><code>kubernetes</code>, <code>k8s</code>, <code>eks</code>, <code>aks</code>, <code>gke</code></td></tr>
+            <tr><td><b>AWS</b></td><td><code>aws</code>, <code>amazon web services</code>, <code>ec2</code>, <code>lambda</code>, <code>s3</code></td></tr>
+            <tr><td><b>PostgreSQL</b></td><td><code>postgresql</code>, <code>postgres</code>, <code>psql</code></td></tr>
+            <tr><td><b>JavaScript</b></td><td><code>javascript</code>, <code>js</code>, <code>es6</code></td></tr>
+            <tr><td><b>CI/CD</b></td><td><code>ci/cd</code>, <code>cicd</code>, <code>continuous integration</code>, <code>continuous delivery</code></td></tr>
+            <tr><td><b>System Design</b></td><td><code>system design</code>, <code>architecture</code>, <code>distributed systems</code></td></tr>
+            <tr><td><b>LLM</b></td><td><code>llm</code>, <code>large language model</code>, <code>genai</code>, <code>generative ai</code>, <code>rag</code></td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>
+          Extraction lowercases the text once, then walks the alias table. Aliases of three characters or
+          fewer are matched with a word-boundary regex so <code>ts</code>, <code>js</code> or <code>s3</code>
+          do not fire inside longer words; longer aliases use a plain substring test. Results are returned
+          as a sorted set of canonical names, which is why a resume that says “k8s” and a requisition that
+          says “Kubernetes” compare equal. Domains use a separate table: <code>bfsi</code>,
+          <code>financial services</code> and <code>payments</code> all resolve to <b>BFSI</b>.
+        </p>
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>Substring matching has a known cost.</b> Because <code>java</code> is longer than three
+            characters, it also matches inside <code>javascript</code>. A JavaScript-only resume can
+            therefore be credited with Java while also being credited with JavaScript. Treat taxonomy
+            hits as evidence to verify, not proof; the match breakdown shows which skills were credited
+            and which must-haves were missed.
+          </p>
+        </div>
+
+        <h2 id="parsing">Parsing and seniority inference</h2>
+        <p>
+          <code>resume_parsing</code> is a deterministic extractor. It reads the first non-empty line as
+          the name, finds email and phone with regexes when the candidate record does not already hold
+          them, takes the current title from an explicit candidate field or the first pipe-separated line,
+          and scans the first four lines for a known Indian city.
+          Notice period comes from a <code>NOTICE PERIOD</code> section or a “notice period … N days”
+          phrase. Total experience is parsed from “N years of experience”, “total experience: N” or a bare
+          “N years”, in that order.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:24%">Field</th><th>Rule</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><b>Skills</b></td><td>Taxonomy hits from the resume text, unioned with skills already on the candidate record.</td></tr>
+            <tr><td><b>Domains</b></td><td>Domain alias hits, unioned with the candidate record.</td></tr>
+            <tr><td><b>Total experience</b></td><td>First matching experience pattern; otherwise the candidate's stored value.</td></tr>
+            <tr><td><b>Relevant experience</b></td><td>Fixed heuristic: 85% of total experience, rounded to one decimal. It is not derived from role history.</td></tr>
+            <tr><td><b>Seniority</b></td><td>Title keywords first, then years, using the precedence below.</td></tr>
+            <tr><td><b>Confidence</b></td><td>Share of five critical fields present: name, email, current title, total experience, skills. Missing two gives 0.6.</td></tr>
+          </tbody>
+        </table>
+        </div>
+
+        <h3>Seniority precedence</h3>
+        <p>
+          <code>seniority_for(years, title)</code> evaluates in order and returns the first match, so a
+          title can outrank tenure:
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:16%">Result</th><th>Condition (checked in this order)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><b>principal</b></td><td>Title contains “principal” or “architect”, or experience is 11 years or more.</td></tr>
+            <tr><td><b>manager</b></td><td>Title contains “manager” or “head”.</td></tr>
+            <tr><td><b>lead</b></td><td>Title contains “lead”, or experience is 8 years or more.</td></tr>
+            <tr><td><b>senior</b></td><td>Title contains “senior”, or experience is 5 years or more.</td></tr>
+            <tr><td><b>mid</b></td><td>Everything else.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>
+          Intake uses the same function on the requisition's minimum experience and title, so the
+          requisition and the candidate are described with one vocabulary. Note the ordering effect: an
+          “Engineering Manager” with 12 years is classified <b>principal</b>, not <b>manager</b>.
+        </p>
+
+        <h2 id="matching">Evidence-based matching</h2>
+        <p>
+          <code>matching</code> scores only what the documents support. Its input model declares
+          requisition, application, criteria, candidate, parsed profile and resume text; anything else in
+          the payload is discarded before the agent runs. Gender, age and photo fields are not declared,
+          so they cannot influence the score even if a caller sends them.
+        </p>
+        <p>
+          The score is the weighted sum of six components, each normalised to 0–1 and multiplied by its
+          configured weight, then expressed out of 100 and rounded to one decimal:
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:22%">Component</th><th style="width:10%">Weight</th><th>Normalised value</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><b>Must-have skills</b></td><td>0.35</td><td>Matched must-haves ÷ required must-haves. If no must-haves are declared, 0.85.</td></tr>
+            <tr><td><b>Relevant experience</b></td><td>0.20</td><td>1.0 inside the band; below it <code>(years ÷ min)<sup>1.5</sup></code>; above it <code>max(0.6, 1 − min(0.35, (years − max) ÷ 25))</code>.</td></tr>
+            <tr><td><b>Domain</b></td><td>0.15</td><td>Share of required domains present. If none are required, 0.85.</td></tr>
+            <tr><td><b>Responsibilities</b></td><td>0.15</td><td>Keyword overlap between JD text and resume, boosted by 1.25 and capped at 1.0. Stopwords and tokens of two characters or fewer are dropped. If the JD yields no keywords, 0.8.</td></tr>
+            <tr><td><b>Location</b></td><td>0.10</td><td>1.0 on a substring match; 0.8 when the work mode is remote or hybrid; 0.55 otherwise; 0.85 when either side is blank.</td></tr>
+            <tr><td><b>Notice period</b></td><td>0.05</td><td>1.0 at or under preference; otherwise <code>max(0.3, 1 − (notice − preference) ÷ 120)</code>.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>
+          Nice-to-have skills do not carry weight. They are matched and reported in the summary that
+          travels with the shortlist, but the score is driven by must-haves, experience, domain,
+          responsibilities, location and notice only. That is a deliberate bias toward evidence the
+          requisition declared as required, and it means adding a nice-to-have cannot lift a candidate
+          over the floor.
+        </p>
+
+        <h3>Thresholds and gaps</h3>
+        <p>
+          The recommendation is a band around <code>matching.min_score_to_recommend</code>, which is 55 in
+          <code>config/app.yaml</code>:
+        </p>
+        <ul>
+          <li><span class="badge ok">strong_match</span> score ≥ 75 (floor + 20)</li>
+          <li><span class="badge violet">match</span> score ≥ 55 and &lt; 75</li>
+          <li><span class="badge warn">hold</span> score &lt; 55</li>
+        </ul>
+        <p>
+          The gap list is written independently of the score: missing must-haves, experience below the
+          minimum, no overlap with required domains, and a notice score under 0.6. Confidence is the mean
+          of parse confidence and profile completeness (name, email, experience, skills and title present),
+          capped at 1.0. Confidence describes the evidence, not the candidate.
+        </p>
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            <b>Illustrative arithmetic.</b> Three of four must-haves (0.75), experience inside the band
+            (1.0), no domain evidence (0), responsibility overlap 0.72, a hybrid location mismatch (0.8)
+            and notice at preference (1.0) give
+            <code>0.75×0.35 + 1.0×0.20 + 0×0.15 + 0.72×0.15 + 0.8×0.10 + 1.0×0.05 = 0.7005</code>,
+            reported as <b>70.0</b> and recommended <b>match</b>. The missing must-have still appears in
+            <code>gaps</code> and <code>missing_skills</code>, and the shortlist gate still requires a human.
+          </p>
+        </div>
+
+        <h2 id="screening">Screening, ranking and shortlist</h2>
+        <p>
+          Screening does not re-score. It applies hard rules to the match output and produces flags a
+          recruiter can act on.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:32%">Flag</th><th>Trigger</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>skill_gap:…</code></td><td>Any missing must-have; up to four names are listed.</td></tr>
+            <tr><td><code>experience_below_minimum</code></td><td>Experience is more than one year below the minimum.</td></tr>
+            <tr><td><code>notice_period_N_days</code></td><td>Notice exceeds the preference by more than 30 days.</td></tr>
+            <tr><td><code>low_parse_confidence</code></td><td>Match confidence below 0.6; also adds “request updated CV” to missing information.</td></tr>
+            <tr><td><code>location_mismatch</code></td><td>Required location is not a substring of the candidate location; also adds “relocation willingness unknown”.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>
+          A candidate fails only on experience or on breadth of missing must-haves: the threshold is
+          <code>max(2, must_haves ÷ 2 + 1)</code>, so three or more missing out of four fails, while a
+          single missing must-have passes with a flag. Passing with any flag sets
+          <code>needs_review</code>, which is what the pipeline surfaces as a review chip. The application
+          stage is written to <code>screened</code> on a pass and <code>rejected</code> on a fail, with the
+          flags copied into <code>rejection_reason</code>.
+        </p>
+        <p>
+          The shortlist agent then filters to applications at or above the same 55-point floor, sorts by
+          score descending with application id as the tie-break, takes at most
+          <code>matching.max_shortlist</code> (12), and assigns ranks. It returns no effects, so nothing is
+          marked shortlisted until the recruiter approves a selection at <code>gate_shortlist</code>. The
+          approval requires at least one selected application and rejects ids that are not in the proposed
+          shortlist.
+        </p>
+
+        <h2 id="engagement">Outreach and response classification</h2>
+        <p>
+          <code>candidate_engagement</code> has two modes. In <code>draft</code> it composes a message per
+          target from the requisition title, client, location, up to three matched skills, up to six
+          must-haves and the experience band. Every draft asks for current CTC, expected CTC, notice period
+          and a 20-minute call, and ends with a one-line opt-out promise. In <code>send</code> it emits one
+          <code>send_message</code> effect per approved draft; the engine then checks consent, sends through
+          the configured messaging port and writes a communication row.
+        </p>
+        <p>
+          Replies re-enter as a <code>candidate_reply</code> signal. Classification is keyword-first with a
+          fixed precedence, so the earliest matching rule wins:
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:20%">Intent</th><th style="width:12%">Confidence</th><th>Trigger examples</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><b>opt_out</b></td><td>0.97</td><td>“unsubscribe”, “stop contacting”, “remove me”, “do not contact”</td></tr>
+            <tr><td><b>not_interested</b></td><td>0.90</td><td>“not interested”, “no thanks”, “not looking”, “not keen”</td></tr>
+            <tr><td><b>interested</b></td><td>0.88</td><td>“interested”, “share the jd”, “tell me more”, “happy to”, “yes”</td></tr>
+            <tr><td><b>not_available</b></td><td>0.72</td><td>“next week”, “next month”, “busy”, “later”, “not available”</td></tr>
+            <tr><td><b>negotiating</b></td><td>0.76</td><td>“lpa”, “lakh”, “salary”, “compensation”, “ctc”, “hike”</td></tr>
+            <tr><td><b>needs_info</b></td><td>0.55</td><td>Anything else</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>
+          The classifier also extracts a notice period from “N day(s)” and an expected CTC from “N lpa”
+          or “N lakh”, converting lakh to rupees. It writes the stage <code>responded</code> and stores
+          the intent and numbers on the application outcome. Because “interested” is checked before the
+          salary rule, “I'm interested, but I need 34 LPA” classifies as <b>interested</b>, not
+          <b>negotiating</b> — which still routes to scheduling, while the CTC extraction records the
+          number either way. Only <b>interested</b> and <b>negotiating</b> route to the scheduling node.
+        </p>
+
+        <h2 id="interview">Interview scorecard to recommendation</h2>
+        <p>
+          Panels submit three 1–5 scores — technical, communication and domain — plus a declared outcome
+          and notes. <code>interview_intelligence</code> averages the numeric scores and applies a small
+          decision table; it does not call a model.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:22%">Declared outcome</th><th style="width:22%">Average</th><th>Recommendation</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>reject</td><td>any</td><td><b>reject</b></td></tr>
+            <tr><td>any</td><td>below 3.0</td><td><b>reject</b></td></tr>
+            <tr><td>proceed</td><td>3.5 or above, or no numeric scores</td><td><b>proceed</b></td></tr>
+            <tr><td>proceed</td><td>3.0 to 3.49</td><td><b>hold</b></td></tr>
+            <tr><td>hold or anything else</td><td>3.0 or above</td><td><b>hold</b></td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>
+          Criteria at 4 or above become strengths, criteria at 2 or below become concerns, and the summary
+          carries the panel's free-text notes, truncated to 400 characters. This output is the payload for
+          the <code>hiring_decision</code> gate: the hiring manager sees the average, the bars, the
+          strengths, the concerns and the notes, and records the real decision. The agent recommends; it
+          never advances or rejects a candidate.
+        </p>
+        <figure>
+          <div class="shot"><img src="../screenshots/interview-feedback.png" alt="Interview feedback drawer with technical, communication and domain 1–5 score dropdowns, panel outcome and notes"></div>
+          <figcaption>Panel feedback capture: three required 1–5 scores, a declared outcome and notes. The scorecard is the evidence the hiring decision gate reads.</figcaption>
+        </figure>
+
+        <h2 id="offer">Offer and preboarding</h2>
+        <p>
+          <code>offer_management</code> drafts the letter from the candidate name, requisition title and
+          location, the proposed CTC and a breakup. If no breakup is supplied it defaults to 85% fixed and
+          15% variable, in INR. The effect creates or updates the offer at
+          <code>pending_approval</code> and moves the application to <code>offer</code>; nothing is sent.
+          Release happens only after <code>offer_approval</code>, when the engine marks the offer
+          <code>released</code> and emails the letter.
+        </p>
+        <p>
+          After approval, <code>preboarding</code> composes the welcome pack — background verification,
+          document checklist, laptop and access form, day-one agenda — sends it, and writes the stage
+          <code>hired</code>. The stage effect also closes the requisition once the hired count reaches the
+          approved positions. The scheduler independently reconciles headcount from released offers, so a
+          filled requisition closes and the remaining application runs are cancelled instead of hiring past
+          the approved seat count.
+        </p>
+
+        <h2 id="llm">Why LLM use is constrained</h2>
+        <p>
+          The model is not in the scoring, screening or approval path. Extraction, scoring, knockouts,
+          ranking and gate decisions are deterministic functions of stored data, which is what makes a run
+          replayable, a score explainable and a rejection defensible. Two agents may call a model, and both
+          are behind one flag:
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:22%">Agent</th><th style="width:20%">Tool</th><th>What the model may change</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>jd_intelligence</code></td><td><code>llm.complete</code></td><td>Summary and responsibility phrasing only. Must-haves, criteria and the Boolean string stay rule-derived.</td></tr>
+            <tr><td><code>response_classifier</code></td><td><code>llm.classify</code></td><td>Intent and confidence, and only when its confidence is higher than the keyword rule's. Notice and CTC extraction stay regex-based.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>
+          The flag is <code>agents.llm_enrichment</code>, default <b>false</b>. With it off, both agents use
+          their deterministic paths. With it on in development, the provider is <code>FakeLLM</code>:
+          fixture-keyed by task, zero cost, and byte-identical for the same input, so tests and demos stay
+          reproducible. <code>llm.mode</code> accepts <code>fake</code> or <code>openai</code>; a real model
+          is a deployment choice, not a code change.
+        </p>
+        <p>
+          Four constraints keep the boundary honest:
+        </p>
+        <ul>
+          <li><b>Canonical facts stay in code.</b> The taxonomy decides what a skill is; the parser decides what the document says. A model may rephrase, never re-classify.</li>
+          <li><b>Tools are granted, not assumed.</b> Every model call goes through <code>AgentContext.call_tool</code>, which consults the policy engine; successful calls are recorded as tool invocations with their request and response.</li>
+          <li><b>Budgets are per run.</b> Token, cost and wall-clock budgets are checked before each agent step; a breach pauses the run rather than trimming quality silently.</li>
+          <li><b>Approvals are human.</b> The six gates stay role-bound decisions. The only shortcut is <code>agents.auto_outreach</code>, an operator-controlled flag that skips the outreach gate; no agent decides its own output is approved.</li>
+        </ul>
+        <p>
+          Where a model would earn its place: drafting and tone for JDs and outreach, summarising long
+          resumes into the same canonical fields, mapping unfamiliar skill synonyms into the taxonomy for
+          review, and turning interviewer notes into a scorecard rationale. Each of those is a phrasing or
+          recall problem with a human check available. Scoring, knockout, shortlist selection, rejection and
+          offer release are not.
+        </p>
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>Prompt injection is a real input risk.</b> Resume text and candidate replies are untrusted.
+            The current design limits the blast radius: those fields never reach a model that can call a
+            side-effect tool, and the only model outputs that influence downstream state are a JD
+            summary/responsibility block and an intent label. Keep it that way when extending the two
+            LLM-backed agents.
+          </p>
+        </div>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

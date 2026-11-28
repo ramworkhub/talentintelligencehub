@@ -4,7 +4,7 @@ An AI recruitment operating system: one requirement entered in the web app start
 multi-agent pipeline that sources, parses, matches, screens, contacts, schedules and closes a hire —
 with humans approving every decision that carries legal, financial or reputational weight.
 
-**Status:** working vertical slice with the full product surface and end-to-end hiring lifecycle. 49 tests green. All external integrations run in simulation, so
+**Status:** working vertical slice with the full product surface and end-to-end hiring lifecycle. 70 tests green. Sourcing runs live on Hacker News public threads and the CSV pool; partner boards are disabled until credentials, and messaging/calendar remain simulated, so
 the whole product is demoable offline with no portal contracts, credentials or real candidate data.
 
 ![Dashboard](docs/screenshots/dashboard-v3-light.png)
@@ -36,6 +36,18 @@ Light theme is a toggle, not a second design:
 ![Light theme](docs/screenshots/dashboard-light.png)
 
 ---
+
+## Documentation site
+
+A static, dependency-free documentation portal lives in `docs/site/`. Open
+`docs/site/index.html` directly, or serve it:
+
+```bash
+cd docs/site && python -m http.server 8085
+```
+
+It covers architecture, data model, agents, orchestration, workflows, sourcing, API, user guides,
+security, testing, roadmap, glossary and troubleshooting — with diagrams and screenshots.
 
 ## 1. Product surface
 
@@ -256,7 +268,7 @@ Workflow topology is data, not code: `config/workflows/*.yaml`. Agent authority 
 
 ```bash
 cd backend
-../.venv/Scripts/python.exe -m pytest -q          # 49 tests
+../.venv/Scripts/python.exe -m pytest -q          # 70 tests
 ../.venv/Scripts/python.exe -m pytest -q --cov=src/hiring
 ```
 

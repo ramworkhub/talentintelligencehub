@@ -867,6 +867,19 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+ACCESS_CODE = _secret("ACCESS_CODE", "")
+if ACCESS_CODE and not st.session_state.get("access_ok"):
+    st.markdown("### TalentOrigin")
+    st.caption("Private preview — enter the access code shared with you.")
+    code = st.text_input("Access code", type="password")
+    if st.button("Enter", type="primary"):
+        if code == ACCESS_CODE:
+            st.session_state.access_ok = True
+            st.rerun()
+        else:
+            st.error("Incorrect code")
+    st.stop()
+
 with st.sidebar:
     st.markdown(
         '<div class="to-brand"><div class="to-mark">TO</div>'

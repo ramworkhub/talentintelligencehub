@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orchestration engine · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="orchestration.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">Agentic system</div>
+        <h1>Orchestration engine</h1>
+        <p class="lede">
+          The engine, not the model, owns state. It claims runs under a lease, writes the step row before
+          any side effect, commits effects and context in one transaction, and records every transition in
+          an append-only event log. Agents are replaceable; these guarantees are not.
+        </p>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#model">Durable runs, steps and events</a>
+          <a href="#schema">Workflow definition schema</a>
+          <a href="#state">Run state machine</a>
+          <a href="#steps">Step execution and idempotency</a>
+          <a href="#leases">Leases and multi-ticker safety</a>
+          <a href="#retry">Retries, failure classes and backoff</a>
+          <a href="#budget">Budget governor</a>
+          <a href="#approvals">Approval decisions and side effects</a>
+          <a href="#signals">Signals and timeouts</a>
+          <a href="#fanout">Fan-out, child runs and join</a>
+          <a href="#events">Event log and replay</a>
+          <a href="#knobs">Operational knobs</a>
+        </div>
+
+        <h2 id="model">Durable runs, steps and events</h2>
+        <p>
+          Four tables carry the run's state. The run row is the unit of scheduling, the step row is the
+          unit of idempotency, the event row is the audit trail, and the tool-invocation row is the record
+          that an effect was applied once.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:18%">Record</th><th style="width:38%">What it holds</th><th>Why it exists</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>workflow_runs</code></td>
+              <td>Definition key and pinned version, subject, parent run, status, current node, JSON context, budget, usage, <code>next_run_at</code>, <code>lock_owner</code>, <code>lock_expires_at</code>, <code>awaiting_approval_id</code>.</td>
+              <td>The scheduler's queue and the single source of truth for where a run is.</td>
+            </tr>
+            <tr>
+              <td><code>workflow_steps</code></td>
+              <td>Monotonic <code>seq</code>, node, node type, agent, epoch, attempt, status, unique <code>idempotency_key</code>, validated input, output, error, duration, tokens and cost.</td>
+              <td>One row per node attempt; the unique key is what makes a replayed attempt safe.</td>
+            </tr>
+            <tr>
+              <td><code>workflow_events</code></td>
+              <td>Per-run monotonic <code>seq</code>, type, node, payload, actor, timestamp.</td>
+              <td>Append-only history used for the run timeline, debugging and replay.</td>
+            </tr>
+            <tr>
+              <td><code>tool_invocations</code></td>
+              <td>Tool, agent, status, request, response, cost, unique <code>idempotency_key</code>.</td>
+              <td>Audits policy-checked calls and short-circuits a repeated effect.</td>
+            </tr>
+          </tbody>
+        </table>
+        </div>
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            <b>Ordering is the guarantee.</b> The step row is committed before the agent is invoked. On
+            success, effects, step status, context, usage, tool rows, the success event and the node
+            advance are written in a single transaction. A crash before that transaction leaves a
+            <code>running</code> step that the planner retries as a new attempt; a crash after it leaves a
+            committed step and an advanced run. There is no window in which an effect is committed but the step is not.
+          </p>
+        </div>
+
+        <h2 id="schema">Workflow definition schema</h2>
+        <p>
+          A definition is YAML under <code>config/workflows/</code>. It is parsed into a Pydantic model with
+          <code>extra="forbid"</code>, so an unknown key fails at load time instead of being ignored. The
+          loader rejects a missing start node, an edge to an undefined node, an agent node without an
+          agent, a gate without an approval spec, a fan-out without <code>over</code>,
+          <code>child_definition</code> and <code>child_key</code>, a signal without
+          <code>on_timeout</code>, an unreachable node, and an end node with outgoing edges.
+        </p>
+        <pre><code style="border:0">key: requisition_pipeline
+version: 1
+start: intake
+nodes:
+  intake:
+    type: agent
+    agent: requirement_intake
+    next: jd
+  gate_jd:
+    type: gate
+    approval:
+      kind: jd_approval
+      role: hiring_manager
+      sla_hours: 24
+    on_approve: source
+    on_reject: intake
+  fanout_candidates:
+    type: fanout
+    over: effect_results.source_candidate
+    child_definition: candidate_screening
+    child_key: application_id
+    next: join_candidates
+  end:
+    type: end
+    outcome: completed</code></pre>
+
+        <h3>Node types</h3>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:12%">Type</th><th style="width:34%">Fields that drive it</th><th>Behaviour</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>agent</code></td><td><code>agent</code>, and <code>next</code>, <code>routes</code> or <code>on_complete</code></td><td>Plans one step, invokes the registered agent, commits its effects and advances.</td></tr>
+            <tr><td><code>gate</code></td><td><code>approval</code> with <code>kind</code>, <code>role</code>, <code>sla_hours</code>; <code>on_approve</code>, <code>on_reject</code></td><td>Creates an approval and a waiting step, parks the run, resumes on decision.</td></tr>
+            <tr><td><code>fanout</code></td><td><code>over</code>, <code>child_definition</code>, <code>child_key</code>; <code>wait</code> defaults to true</td><td>Resolves a context list and creates one child run per item. With <code>wait: true</code> the parent parks in <code>waiting_children</code>; with <code>false</code> it advances immediately.</td></tr>
+            <tr><td><code>join</code></td><td><code>on_complete</code>, optional <code>timeout_minutes</code> and <code>on_timeout</code></td><td>Counts non-terminal children and advances when the count is zero, or on timeout.</td></tr>
+            <tr><td><code>signal</code></td><td><code>signal</code>, <code>on_signal</code>, <code>timeout_minutes</code>, <code>on_timeout</code></td><td>Parks in <code>waiting_signal</code>; an inbound signal advances to <code>on_signal</code>, expiry advances to <code>on_timeout</code>.</td></tr>
+            <tr><td><code>router</code></td><td><code>routes</code> (each with <code>when</code> and <code>next</code>), optional <code>default</code></td><td>Evaluates conditions in order and advances to the first match.</td></tr>
+            <tr><td><code>end</code></td><td><code>outcome</code> (<code>completed</code> or anything else)</td><td><code>completed</code> finishes the run as completed; any other outcome finishes it as cancelled.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>
+          <b>Edges</b> are the union of <code>next</code>, <code>on_approve</code>, <code>on_reject</code>,
+          <code>on_complete</code>, <code>on_timeout</code>, <code>on_signal</code>,
+          <code>routes[].next</code> and <code>default</code>. The loader collects that set for every node
+          and rejects an edge to a node that does not exist; it also walks the graph from <code>start</code>
+          and rejects unreachable nodes. An end node may not declare any edge.
+        </p>
+        <p>
+          Conditions use a small expression object rather than code: <code>path</code> into the run context,
+          an <code>op</code> of <code>eq</code>, <code>ne</code>, <code>in</code>, <code>nin</code>,
+          <code>gte</code>, <code>lte</code>, <code>truthy</code>, <code>exists</code> or
+          <code>contains</code>, and a <code>value</code>. Every node may also declare <code>when</code>;
+          a false condition emits <code>node.skipped</code> and jumps to <code>next</code> without running
+          the node. Paths resolve through <code>steps.&lt;node&gt;.&lt;field&gt;</code> or
+          <code>signal.&lt;field&gt;</code>, which is how the outreach router reads
+          <code>steps.classify.intent</code>.
+        </p>
+
+        <h2 id="state">Run state machine</h2>
+        <p>
+          A run is <code>created</code>, then <code>running</code>, then either terminal or parked in one of
+          four waiting states. The waiting states are not separate executors: when the wait resolves, the
+          run returns to <code>running</code> and the planner continues from its current node.
+        </p>
+
+        <div class="diagram">
+          <svg style="min-width:640px" viewBox="0 0 940 300" role="img" aria-label="Run state machine: created to running, running parks as waiting approval, waiting signal, waiting children or paused budget, and finishes completed, failed or cancelled.">
+            <defs>
+              <marker id="arw-state" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0 0 L8 4 L0 8 z" class="dgm-arrow"></path>
+              </marker>
+            </defs>
+
+            <rect x="20" y="100" width="140" height="54" rx="9" class="dgm-box"></rect>
+            <text x="90" y="124" text-anchor="middle" class="dgm-title">CREATED</text>
+            <text x="90" y="140" text-anchor="middle" class="dgm-label">queued</text>
+
+            <rect x="220" y="70" width="260" height="120" rx="10" class="dgm-accent"></rect>
+            <text x="350" y="94" text-anchor="middle" class="dgm-title">RUNNING</text>
+            <text x="350" y="114" text-anchor="middle" class="dgm-label">parks as waiting_approval,</text>
+            <text x="350" y="130" text-anchor="middle" class="dgm-label">waiting_signal, waiting_children,</text>
+            <text x="350" y="146" text-anchor="middle" class="dgm-label">paused_budget</text>
+            <text x="350" y="168" text-anchor="middle" class="dgm-label">each returns here when it resolves</text>
+
+            <rect x="700" y="30" width="160" height="48" rx="9" class="dgm-box"></rect>
+            <text x="780" y="59" text-anchor="middle" class="dgm-title">COMPLETED</text>
+
+            <rect x="700" y="140" width="160" height="48" rx="9" class="dgm-box"></rect>
+            <text x="780" y="169" text-anchor="middle" class="dgm-title">FAILED</text>
+
+            <rect x="700" y="250" width="160" height="48" rx="9" class="dgm-box"></rect>
+            <text x="780" y="279" text-anchor="middle" class="dgm-title">CANCELLED</text>
+
+            <line x1="160" y1="127" x2="218" y2="127" class="dgm-line" marker-end="url(#arw-state)"></line>
+            <text x="166" y="118" class="dgm-label">start</text>
+
+            <path d="M480 90 H580 V54 H698" fill="none" class="dgm-line" marker-end="url(#arw-state)"></path>
+            <text x="500" y="46" class="dgm-label">end node</text>
+
+            <line x1="480" y1="130" x2="698" y2="130" class="dgm-line" marker-end="url(#arw-state)"></line>
+            <text x="510" y="122" class="dgm-label">terminal error or exhausted retries</text>
+
+            <path d="M700 178 H560 V160 H482" fill="none" stroke-dasharray="4 4" class="dgm-line" marker-end="url(#arw-state)"></path>
+            <text x="570" y="172" class="dgm-label">operator retry</text>
+
+            <path d="M420 190 V274 H698" fill="none" class="dgm-line" marker-end="url(#arw-state)"></path>
+            <text x="430" y="266" class="dgm-label">cancel</text>
+          </svg>
+        </div>
+
+        <div style="overflow-x:auto">
+
+        <table>
+          <thead>
+            <tr><th style="width:24%">From</th><th>Allowed next states</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>created</code></td><td><code>running</code>, <code>cancelled</code></td></tr>
+            <tr><td><code>running</code></td><td><code>waiting_approval</code>, <code>waiting_children</code>, <code>waiting_signal</code>, <code>paused_budget</code>, <code>completed</code>, <code>failed</code>, <code>cancelled</code></td></tr>
+            <tr><td><code>waiting_approval</code></td><td><code>running</code>, <code>failed</code>, <code>cancelled</code></td></tr>
+            <tr><td><code>waiting_children</code></td><td><code>running</code>, <code>failed</code>, <code>cancelled</code></td></tr>
+            <tr><td><code>waiting_signal</code></td><td><code>running</code>, <code>failed</code>, <code>cancelled</code></td></tr>
+            <tr><td><code>paused_budget</code></td><td><code>running</code>, <code>cancelled</code></td></tr>
+            <tr><td><code>failed</code></td><td><code>running</code> (operator retry), <code>cancelled</code></td></tr>
+            <tr><td><code>completed</code>, <code>cancelled</code></td><td>Terminal. No outgoing transition.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>
+          The graph is declared in <code>domain/enums.py</code> as <code>ALLOWED_TRANSITIONS</code> and
+          <code>cancel()</code> validates against it, raising <code>InvalidTransition</code> on an illegal
+          move. The planner's own branches set the waiting and terminal statuses directly; the table is
+          the contract those branches implement.
+        </p>
+
+        <h2 id="steps">Step execution and idempotency</h2>
+        <p>
+          One tick advances a run through as many nodes as it can, up to
+          <code>max_nodes_per_tick</code> (40). Each agent node follows the same sequence:
+        </p>
+        <ol class="steps">
+          <li><b>Plan.</b> Load the run under its pinned definition version and resolve the current node. Evaluate <code>when</code>; skip to <code>next</code> when false.</li>
+          <li><b>Check the budget.</b> Tokens, cost and wall clock are compared with the run budget before any work is planned.</li>
+          <li><b>Insert the step.</b> Compute <code>sha256(run_id | node | epoch | attempt)</code>, insert a <code>running</code> step with that unique key, commit.</li>
+          <li><b>Invoke the agent.</b> Build an <code>AgentContext</code> with clock, flags, settings, policy engine, LLM, sources, messaging, calendar and the set of tools granted by approved gates.</li>
+          <li><b>Validate.</b> The agent base class validates the input model, runs <code>execute</code>, validates the declared output model, and converts an unexpected exception into a terminal <code>StepError</code>.</li>
+          <li><b>Apply effects.</b> Each effect is executed by the engine through a policy check and a unique tool-invocation key, then recorded with the port's response.</li>
+          <li><b>Commit.</b> Step output, status, duration, tokens, cost, context, usage, tool rows, <code>step.succeeded</code> and the next node are written in one transaction.</li>
+          <li><b>Release.</b> The lease is cleared in <code>finally</code>, including on failure.</li>
+        </ol>
+        <p>
+          The idempotency key includes the attempt, not just the node, which is what allows a retry to run
+          again while a duplicate delivery of the same attempt is a no-op. A committed step is detected in
+          two places: the planner sees the latest step for the node and epoch already committed and
+          advances, and <code>_commit</code> returns early if the step row is already committed.
+        </p>
+        <p>
+          Effects use a second key, <code>step_id:index:effect_kind</code>, stored on
+          <code>tool_invocations</code>. If the same effect is applied twice, the executor returns the
+          stored response instead of repeating the write. Gate approvals get their own key built from the
+          node and a visit count, so a gate that is revisited after a rejection produces a new step and a
+          new approval rather than colliding with the first.
+        </p>
+        <p>
+          Run creation is guarded too. <code>start()</code> returns an existing non-terminal run for the
+          same definition and subject instead of creating a second one, and the requisition service only
+          launches drafts. A double click cannot produce two pipelines for one requisition.
+        </p>
+        <h3>Epochs make “reject and re-draft” safe</h3>
+        <p>
+          A rejection increments <code>context.epoch</code>. Because the step key includes the epoch, the
+          re-entered branch (intake → JD → gate) executes with fresh keys, while every committed step from
+          the previous epoch stays immutable. The JD rejection test asserts exactly this: two intake steps,
+          two JD approvals, one rejected and one pending, and no duplicated candidates or messages.
+        </p>
+
+        <h2 id="leases">Leases and multi-ticker safety</h2>
+        <p>
+          The scheduler runs <code>scheduler.threads</code> worker threads (2 by default) plus the API. Each
+          pass claims a batch of due runs with a single conditional update, in this shape:
+        </p>
+        <pre><code style="border:0">UPDATE workflow_runs
+   SET lock_owner = :owner, lock_expires_at = :now + 60s
+ WHERE status IN ('created','running','waiting_children','waiting_signal')
+   AND next_run_at &lt;= :now
+   AND (lock_owner IS NULL OR lock_expires_at &lt; :now)
+ ORDER BY next_run_at
+ LIMIT :batch_size</code></pre>
+        <p>
+          The claim is atomic, so two tickers cannot both own the same row. The owner then calls
+          <code>tick(run_id, owner=...)</code>, which skips the claim and executes. The lease is released in
+          a <code>finally</code> block; a crashed process leaves the row locked until the 60-second expiry,
+          after which another ticker can claim it. Re-entry is safe because the crashed attempt never
+          committed: it is retried as a new attempt, and because the failed transaction rolled back, no
+          effect or context change survives it. A committed step is detected and skipped instead.
+        </p>
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>The lease is fixed, not renewed.</b> Nothing extends <code>lock_expires_at</code> while a
+            step is executing. A step that runs longer than <code>scheduler.lock_seconds</code> can be
+            claimed by a second ticker, which will treat the in-flight step as a prior attempt and start
+            attempt N+1. Idempotency is guaranteed per attempt, not across a lease expiry. Keep agent work
+            comfortably under the lease, or raise <code>lock_seconds</code> before adding a slow connector.
+          </p>
+        </div>
+        <p>
+          Fan-out children are ordinary runs with <code>parent_run_id</code> set and the parent's budget
+          copied. They are claimed independently, so a slow child does not block its siblings. A child
+          failure ends that child as <code>failed</code>; the parent's join counts only non-terminal
+          children, so a failed child stops blocking the join but is visible in the parent's child list and
+          the run explorer.
+        </p>
+
+        <h2 id="retry">Retries, failure classes and backoff</h2>
+        <p>
+          Every agent failure is a <code>StepError</code> with an explicit kind. Only
+          <code>transient</code> is retryable; the rest fail the run immediately.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:20%">Kind</th><th style="width:14%">Retry</th><th>Typical cause</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>transient</code></td><td>Yes</td><td>Adapter timeout, 429, database deadlock, an unexpected exception inside an effect.</td></tr>
+            <tr><td><code>validation</code></td><td>No</td><td>Input or output fails its Pydantic model; the payload will not improve on retry.</td></tr>
+            <tr><td><code>policy</code></td><td>No</td><td>Tool not granted to the agent, or an assisted agent attempting a side effect without approval.</td></tr>
+            <tr><td><code>configuration</code></td><td>No</td><td>Unknown agent, missing workflow node, or no payload builder for an agent key.</td></tr>
+            <tr><td><code>terminal</code></td><td>No</td><td>Domain invariant violated or an unexpected exception in the agent body.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>
+          On a retryable failure the step is marked <code>failed</code>, <code>step.retrying</code> is
+          emitted, and <code>next_run_at</code> is set to
+          <code>now + backoff_base_seconds × 2<sup>attempt−1</sup></code>. With the shipped configuration
+          (base 2 s, max attempts 3) the delays are 2 s and 4 s. There is no jitter in the current
+          implementation. When the attempt limit is reached the run becomes <code>failed</code>, the error
+          is stored on the run, and <code>step.failed</code> is emitted.
+        </p>
+        <p>
+          Retrying a run is an operator action through <code>POST /workflows/runs/{id}/retry</code>, which
+          resets the run to <code>running</code> and clears its error. The planner's attempt limit is read
+          from the step row, not from <code>run.attempts</code>, so a node that exhausted its attempts will
+          fail again unless the underlying cause is fixed or the step state is addressed.
+        </p>
+
+        <h2 id="budget">Budget governor</h2>
+        <p>
+          Each run carries a budget of tokens, USD and wall-clock seconds. The defaults come from
+          <code>llm.budget_tokens_per_run</code> (60,000) and <code>llm.budget_usd_per_run</code> ($25),
+          with a one-hour wall clock; a requisition launch overrides the wall clock to two hours. Usage is
+          accumulated per committed step and exposed on the run.
+        </p>
+        <p>
+          The budget is checked before each agent step. A breach sets <code>paused_budget</code>, emits
+          <code>budget.exceeded</code>, and pushes <code>next_run_at</code> forward by five minutes. The
+          planner does not execute a paused run, so the pause is a hard stop on spend, not a degraded mode.
+          An operator raises the cost budget through <code>POST /workflows/runs/{id}/resume-budget</code>,
+          which adds $0.50, sets the run back to <code>running</code> and ticks it. Token and wall-clock
+          breaches need the underlying cause fixed, because the resume path only raises the cost ceiling.
+        </p>
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            The fake LLM reports zero cost and an estimated token count of input length ÷ 4, so budget
+            pauses are usually exercised with a deliberately tiny budget in tests, not by normal demo
+            traffic.
+          </p>
+        </div>
+
+        <h2 id="approvals">Approval decisions and side effects</h2>
+        <p>
+          A gate is planned in one transaction: the approval row (kind, required role, payload, payload
+          hash, due date), the waiting step, the run status <code>waiting_approval</code>, and the
+          <code>approval.requested</code> event. The run's <code>next_run_at</code> is set to the SLA
+          deadline so the scheduler will revisit it for escalation, not auto-approval.
+        </p>
+
+        <div class="diagram">
+          <svg style="min-width:640px" viewBox="0 0 940 380" role="img" aria-label="Sequence diagram for an approval: reviewer decides, service checks role and payload hash, orchestrator commits the gate and applies side effects, then ticks the run.">
+            <defs>
+              <marker id="arw-seq" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0 0 L8 4 L0 8 z" class="dgm-arrow"></path>
+              </marker>
+            </defs>
+
+            <rect x="16" y="30" width="128" height="40" rx="8" class="dgm-box"></rect>
+            <text x="80" y="55" text-anchor="middle" class="dgm-title">Reviewer</text>
+
+            <rect x="186" y="30" width="150" height="40" rx="8" class="dgm-box"></rect>
+            <text x="261" y="55" text-anchor="middle" class="dgm-title">Approval service</text>
+
+            <rect x="386" y="30" width="150" height="40" rx="8" class="dgm-accent"></rect>
+            <text x="461" y="55" text-anchor="middle" class="dgm-title">Orchestrator</text>
+
+            <rect x="586" y="30" width="150" height="40" rx="8" class="dgm-box"></rect>
+            <text x="661" y="55" text-anchor="middle" class="dgm-title">Database</text>
+
+            <rect x="786" y="30" width="140" height="40" rx="8" class="dgm-box"></rect>
+            <text x="856" y="55" text-anchor="middle" class="dgm-title">Tool ports</text>
+
+            <line x1="80" y1="70" x2="80" y2="360" class="dgm-line"></line>
+            <line x1="261" y1="70" x2="261" y2="360" class="dgm-line"></line>
+            <line x1="461" y1="70" x2="461" y2="360" class="dgm-line"></line>
+            <line x1="661" y1="70" x2="661" y2="360" class="dgm-line"></line>
+            <line x1="856" y1="70" x2="856" y2="360" class="dgm-line"></line>
+
+            <text x="88" y="112" class="dgm-label">1 · decide(approved, note)</text>
+            <line x1="80" y1="118" x2="259" y2="118" class="dgm-line" marker-end="url(#arw-seq)"></line>
+
+            <text x="269" y="142" class="dgm-label">2 · role + hash checks</text>
+            <line x1="261" y1="148" x2="659" y2="148" class="dgm-line" marker-end="url(#arw-seq)"></line>
+
+            <text x="269" y="172" class="dgm-label">3 · apply_decision()</text>
+            <line x1="261" y1="178" x2="459" y2="178" class="dgm-line" marker-end="url(#arw-seq)"></line>
+
+            <text x="469" y="202" class="dgm-label">4 · commit gate step + event</text>
+            <line x1="461" y1="222" x2="659" y2="222" class="dgm-line" marker-end="url(#arw-seq)"></line>
+
+            <text x="469" y="246" class="dgm-label">5 · side effect via tool port</text>
+            <line x1="461" y1="252" x2="854" y2="252" class="dgm-line" marker-end="url(#arw-seq)"></line>
+
+            <text x="700" y="276" class="dgm-label">6 · provider id</text>
+            <line x1="856" y1="282" x2="663" y2="282" stroke-dasharray="4 4" class="dgm-line" marker-end="url(#arw-seq)"></line>
+
+            <text x="469" y="306" class="dgm-label">7 · advance node, tick the run</text>
+            <line x1="461" y1="312" x2="659" y2="312" class="dgm-line" marker-end="url(#arw-seq)"></line>
+
+            <text x="269" y="336" class="dgm-label">8 · approval + run status</text>
+            <line x1="261" y1="342" x2="82" y2="342" stroke-dasharray="4 4" class="dgm-line" marker-end="url(#arw-seq)"></line>
+          </svg>
+        </div>
+
+        <p>
+          The service enforces four things before the orchestrator sees the decision: the approval must be
+          <code>pending</code> or <code>escalated</code>, the principal must hold an allowed role for that
+          approval kind, the stored payload hash must still match the payload, and kind-specific rules must
+          hold — a shortlist approval needs at least one selected id drawn from the proposed list, and an
+          offer approval is refused once the requisition's released offers already fill the approved seats.
+          The decision then records an audit entry and calls the engine, which writes actor, note and
+          decision payload onto the approval, applies the gate's side effects and advances the run.
+        </p>
+        <p>
+          Side effects are applied inside the decision transaction, keyed by the approval kind:
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:22%">Approval kind</th><th style="width:20%">Roles</th><th>On approval</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>jd_approval</code></td><td>hiring_manager, ta_lead</td><td>Advances to sourcing; requisition moves to <code>sourcing</code>. Rejection returns to intake with a new epoch.</td></tr>
+            <tr><td><code>shortlist_approval</code></td><td>recruiter, ta_lead</td><td>Marks selected applications <code>shortlisted</code> and stage <code>approved</code>; stores <code>approved_application_ids</code> in context; requisition moves to <code>outreach</code>.</td></tr>
+            <tr><td><code>outreach_approval</code></td><td>recruiter, ta_lead</td><td>Advances to the send node; the send effect emails each approved draft. Skipped when <code>agents.auto_outreach</code> is on.</td></tr>
+            <tr><td><code>interview_confirm</code></td><td>recruiter, ta_lead</td><td>Creates the calendar event with an idempotency key, marks the interview <code>scheduled</code>, stores the meeting link, sends the confirmation email.</td></tr>
+            <tr><td><code>hiring_decision</code></td><td>hiring_manager, ta_lead</td><td>Advances to offer drafting. Rejection ends the run as <code>cancelled</code>.</td></tr>
+            <tr><td><code>offer_approval</code></td><td>ta_lead, hiring_manager</td><td>Marks the offer <code>released</code>, emails the letter, closes the requisition at headcount. Rejection sets the offer <code>withdrawn</code>.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>
+          The SLA is a deadline, not a timer that approves. The scheduler flips an overdue pending approval
+          to <code>escalated</code>, stamps <code>escalated_at</code>, emits
+          <code>approval.escalated</code>, and leaves the decision to a human. Escalated approvals remain
+          decidable. The <code>role</code> in a gate's approval spec is the default assignee shown in the
+          inbox; the decision check uses the wider <code>APPROVAL_ROLES</code> set in the table above, so a
+          TA lead can decide a recruiter-assigned gate.
+        </p>
+
+        <h2 id="signals">Signals and timeouts</h2>
+        <p>
+          A signal node parks the run in <code>waiting_signal</code>, records the expected signal name in
+          <code>waiting_for</code>, and sets <code>next_run_at = now + timeout_minutes</code>. Inbound
+          signals are accepted only when the run is waiting and the name matches; the payload is stored at
+          <code>context.signal</code>, <code>signal.received</code> is emitted, and the run advances to
+          <code>on_signal</code>. When the deadline passes without a signal, the planner advances to
+          <code>on_timeout</code> with reason <code>signal.timeout</code>.
+        </p>
+        <p>
+          Both outreach signals use a 4,320-minute (72-hour) timeout. A reply timeout ends as
+          <code>expired</code>; a missing interview feedback ends as <code>expired</code> as well. Timeouts
+          are evaluated when the scheduler next claims the run, so the effective expiry is the timeout plus
+          scheduler latency (normally one tick).
+        </p>
+
+        <h2 id="fanout">Fan-out, child runs and join</h2>
+        <p>
+          A fan-out node resolves a list from context — for sourcing, the
+          <code>effect_results.source_candidate</code> entries produced by the agent; for outreach, the
+          <code>approved_application_ids</code> written by the shortlist gate. For each item it creates a
+          child run of <code>child_definition</code>, with the item's <code>child_key</code> as subject id,
+          the parent id, a copied budget and a context snapshot containing application, candidate,
+          requisition and resume text.
+        </p>
+        <p>
+          A child is only created if no non-terminal run already exists for the same definition and
+          subject, so a replayed fan-out cannot double-spawn. With <code>wait: true</code> the parent parks
+          in <code>waiting_children</code> and polls every three seconds. The join node counts non-terminal
+          children and advances when the count reaches zero; if children are still running when the poll is
+          due and the node declares <code>on_timeout</code>, it takes that edge. In
+          <code>requisition_pipeline</code> both <code>on_complete</code> and <code>on_timeout</code> point
+          at <code>shortlist</code>, so the parent has one destination either way. The outreach fan-out
+          uses <code>wait: false</code>, so the requisition run finishes while the conversation runs
+          continue independently.
+        </p>
+
+        <h2 id="events">Event log and replay</h2>
+        <p>
+          Every state change appends a <code>workflow_events</code> row with a per-run sequence number that
+          starts at 1 and increments by one. The timeline is the primary debugging surface: run lifecycle,
+          node routing and skipping, step starts and outcomes, retries, gate requests and decisions,
+          signals, fan-out creation, budget pauses and terminal outcomes.
+        </p>
+        <p>
+          Because steps store their validated input and output, and events store every advance, the run
+          context can be reconstructed by folding the log. The e2e engine test does exactly that: it asserts
+          the sequence numbers are exactly 1..N, that the expected event types are present, and that the
+          set of committed agent nodes equals the keys under <code>context.steps</code>. That is the replay
+          guarantee the project tests; there is no separate public replay endpoint.
+        </p>
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>The orchestration contract describes more than the code currently does.</b>
+            <code>docs/orchestration.md</code> mentions an <code>engine.replay()</code> method, a heartbeat
+            that extends leases, jittered backoff and a compensation chain. The implementation has none of
+            those: replay is a test-level fold, the lease is fixed, backoff is deterministic, and terminal
+            failure does not execute compensation. Plan operations around the code, not the aspirational
+            paragraphs.
+          </p>
+        </div>
+
+        <h2 id="knobs">Operational knobs</h2>
+        <p>
+          These are the settings an operator actually turns. They live in <code>config/app.yaml</code>,
+          <code>config/agents.yaml</code> and <code>config/features.yaml</code>; the agent and workflow
+          definitions are described on <a href="agents.html">Agents &amp; intelligence</a> and
+          <a href="workflows.html">Workflows &amp; lifecycle</a>.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:34%">Setting</th><th style="width:14%">Shipped value</th><th>Effect</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>scheduler.enabled</code></td><td>true</td><td>Starts the scheduler threads. With it off, runs advance only when something calls the API or CLI.</td></tr>
+            <tr><td><code>scheduler.threads</code></td><td>2</td><td>Concurrent worker loops. Safety comes from row claims, not from the count.</td></tr>
+            <tr><td><code>scheduler.tick_seconds</code></td><td>2.0</td><td>Idle wait between passes; also bounds signal-expiry latency.</td></tr>
+            <tr><td><code>scheduler.batch_size</code></td><td>10</td><td>Maximum runs claimed per pass.</td></tr>
+            <tr><td><code>scheduler.lock_seconds</code></td><td>60</td><td>Lease length. Must exceed the slowest step you intend to run.</td></tr>
+            <tr><td><code>scheduler.max_attempts</code></td><td>3</td><td>Attempt ceiling per node, including the first try.</td></tr>
+            <tr><td><code>scheduler.backoff_base_seconds</code></td><td>2</td><td>Base for the 2<sup>n−1</sup> delay: 2 s, then 4 s.</td></tr>
+            <tr><td><code>llm.budget_tokens_per_run</code></td><td>60000</td><td>Token ceiling copied into each new run's budget.</td></tr>
+            <tr><td><code>llm.budget_usd_per_run</code></td><td>25.0</td><td>Cost ceiling copied into each new run's budget.</td></tr>
+            <tr><td><code>matching.min_score_to_recommend</code></td><td>55</td><td>Shortlist floor and the boundary between <code>hold</code> and <code>match</code>.</td></tr>
+            <tr><td><code>agents.auto_outreach</code></td><td>false</td><td>Skips the outreach approval gate when enabled. The only gate that can be skipped by flag.</td></tr>
+            <tr><td><code>agents.llm_enrichment</code></td><td>false</td><td>Allows the two LLM-backed agents to call the provider.</td></tr>
+            <tr><td><code>sourcing.iterative_broadening</code></td><td>true</td><td>Retries a thin pool with relaxed must-haves and a wider experience band.</td></tr>
+          </tbody>
+        </table>
+        </div>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

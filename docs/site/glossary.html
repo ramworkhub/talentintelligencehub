@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glossary · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="glossary.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">Security &amp; quality</div>
+        <h1>Glossary</h1>
+        <p class="lede">
+          The vocabulary this system uses in code, logs, events and the UI — defined the way the
+          implementation actually behaves, with the module that owns each concept. If a term here
+          disagrees with a slide deck, the table is right.
+        </p>
+
+        <div class="diagram">
+          <svg viewBox="0 0 900 340" role="img" aria-label="Anatomy of a run: a run row holding status, budget, usage and context, a step row with an idempotency key, a gate that creates an approval with a payload hash, a signal wait, child runs, and an append-only event log.">
+            <defs>
+              <marker id="arw-anat" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0 0 L8 4 L0 8 z" class="dgm-arrow"></path>
+              </marker>
+            </defs>
+
+            <rect x="12" y="30" width="380" height="196" rx="10" class="dgm-accent"></rect>
+            <text x="26" y="52" class="dgm-title">RUN · run_…</text>
+            <text x="26" y="72" class="dgm-label">definition_key + version (pinned)</text>
+            <text x="26" y="92" class="dgm-label">status · current_node · attempts</text>
+            <text x="26" y="112" class="dgm-label">budget: max_tokens · max_cost_usd · wall</text>
+            <text x="26" y="132" class="dgm-label">usage: tokens · cost_usd · steps · retries</text>
+            <text x="26" y="152" class="dgm-label">context: epoch · steps.* · candidate · req</text>
+            <text x="26" y="172" class="dgm-label">lock_owner + lock_expires_at (60 s lease)</text>
+            <text x="26" y="192" class="dgm-label">parent_run_id (fan-out child)</text>
+            <text x="26" y="212" class="dgm-label">subject_type + subject_id</text>
+
+            <rect x="424" y="30" width="200" height="80" rx="9" class="dgm-box"></rect>
+            <text x="436" y="52" class="dgm-title">STEP</text>
+            <text x="436" y="70" class="dgm-label">node · attempt · epoch</text>
+            <text x="436" y="88" class="dgm-label">idempotency_key (unique)</text>
+
+            <rect x="424" y="130" width="200" height="80" rx="9" class="dgm-box"></rect>
+            <text x="436" y="152" class="dgm-title">GATE</text>
+            <text x="436" y="170" class="dgm-label">kind · role · SLA hours</text>
+            <text x="436" y="188" class="dgm-label">run → WAITING_APPROVAL</text>
+
+            <rect x="664" y="130" width="224" height="80" rx="9" class="dgm-box"></rect>
+            <text x="676" y="152" class="dgm-title">APPROVAL</text>
+            <text x="676" y="170" class="dgm-label">payload + payload_hash</text>
+            <text x="676" y="188" class="dgm-label">due_at · decided_by · note</text>
+
+            <rect x="424" y="230" width="200" height="62" rx="9" class="dgm-box"></rect>
+            <text x="436" y="252" class="dgm-title">SIGNAL</text>
+            <text x="436" y="270" class="dgm-label">waiting_for · timeout</text>
+
+            <rect x="664" y="230" width="224" height="62" rx="9" class="dgm-box"></rect>
+            <text x="676" y="252" class="dgm-title">CHILD RUNS · fanout</text>
+            <text x="676" y="270" class="dgm-label">parent_run_id · join waits</text>
+
+            <line x1="396" y1="70" x2="418" y2="70" class="dgm-line" marker-end="url(#arw-anat)"></line>
+            <line x1="396" y1="100" x2="418" y2="150" class="dgm-line" marker-end="url(#arw-anat)"></line>
+            <line x1="628" y1="170" x2="658" y2="170" class="dgm-line" marker-end="url(#arw-anat)"></line>
+            <line x1="396" y1="130" x2="418" y2="250" class="dgm-line" marker-end="url(#arw-anat)"></line>
+
+            <text x="12" y="316" class="dgm-label">EVENT LOG · append-only, monotonic seq per run: run.created → step.started → approval.requested → approval.decided → step.succeeded → run.completed</text>
+            <line x1="12" y1="300" x2="888" y2="300" class="dgm-line" stroke-dasharray="4 5"></line>
+          </svg>
+        </div>
+
+        <h2 id="terms">Definitions</h2>
+        <p>
+          41 terms, alphabetical. “Owned by” names the module or table you can read to verify the
+          definition.
+        </p>
+
+        <table>
+          <thead>
+            <tr><th>Term</th><th>Definition</th><th>Owned by</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>Agent</b></td>
+              <td>A registered class with a typed input model, a typed output model and a declared tool list. It returns intents and effects; it never writes to the database or calls an external service directly.</td>
+              <td><code>agents/base.py</code>, <code>config/agents.yaml</code></td>
+            </tr>
+            <tr>
+              <td><b>AgentContext</b></td>
+              <td>Per-step runtime object handed to an agent: clock, LLM, available sources, messaging and calendar ports, flags, policy engine, the set of tools already approved for this run, and the trace id.</td>
+              <td><code>orchestration/runtime.py</code></td>
+            </tr>
+            <tr>
+              <td><b>Approval</b></td>
+              <td>A row that represents a human decision: kind, required role, payload snapshot, payload hash, due date, status (pending / approved / rejected / escalated) and who decided.</td>
+              <td><code>approvals</code> table</td>
+            </tr>
+            <tr>
+              <td><b>Approval payload hash</b></td>
+              <td><code>sha256(json.dumps(payload, sort_keys=True))</code> computed when the gate is raised and recomputed when a decision arrives. A mismatch means the underlying data moved, so the decision is refused with 409 and the gate must be re-raised.</td>
+              <td><code>orchestration/engine.py</code></td>
+            </tr>
+            <tr>
+              <td><b>Attempt</b></td>
+              <td>One execution of a node. Retries increment the attempt; the idempotency key includes it, so a retry is a new step but a replayed tick is the same step.</td>
+              <td><code>workflow_steps.attempt</code></td>
+            </tr>
+            <tr>
+              <td><b>Autonomy mode</b></td>
+              <td>Per-agent ceiling: <code>assisted</code> (recommend only — side-effect tools always need a recorded approval), <code>controlled</code> (executes inside an approved workflow), <code>autonomous</code> (routine operations without a gate).</td>
+              <td><code>config/agents.yaml</code>, <code>orchestration/policies.py</code></td>
+            </tr>
+            <tr>
+              <td><b>Budget governor</b></td>
+              <td>Per-run limits on tokens, USD and wall-clock seconds, checked before every agent call. A breach sets the run to <code>PAUSED_BUDGET</code> and emits <code>budget.exceeded</code>; it stops spend without destroying state.</td>
+              <td><code>engine._budget_ok</code></td>
+            </tr>
+            <tr>
+              <td><b>Canonical skill</b></td>
+              <td>A normalised entry from the 65-skill taxonomy. “Spring Boot”, “springboot” and “Spring-Boot” collapse to one canonical skill before matching, scoring or dedupe, so spelling does not change a score.</td>
+              <td><code>agents/taxonomy.py</code></td>
+            </tr>
+            <tr>
+              <td><b>Child run</b></td>
+              <td>A run created by a fan-out node, with <code>parent_run_id</code> pointing at the run that spawned it. Children are independent: a child failure surfaces in the parent’s view but does not fail the parent pipeline.</td>
+              <td><code>workflow_runs.parent_run_id</code></td>
+            </tr>
+            <tr>
+              <td><b>Compensation</b></td>
+              <td>An action declared by an agent to undo a committed effect when a later step fails terminally (for example withdraw an invite). Applied in reverse commit order.</td>
+              <td><code>docs/orchestration.md</code> §8</td>
+            </tr>
+            <tr>
+              <td><b>Consent</b></td>
+              <td>Per-candidate JSON recording the lawful basis and purpose of processing — <code>public_post</code> for Hacker News self-posts, <code>partner_license</code> for partner boards — plus an <code>opted_out</code> flag that blocks every outbound message.</td>
+              <td><code>candidates.consent</code></td>
+            </tr>
+            <tr>
+              <td><b>Cost per profile</b></td>
+              <td>The price a connector charges per returned profile, configured per connector and charged against the run budget at sourcing time. LinkedIn defaults to $1.10, Naukri $0.35, Indeed $0.15, HN and CSV $0.</td>
+              <td><code>config/app.yaml</code> → <code>sourcing.connectors</code></td>
+            </tr>
+            <tr>
+              <td><b>Dedupe fingerprint</b></td>
+              <td><code>sha256(lowercased, trimmed email)</code>. The same person found on two boards is one candidate row; the fingerprint is also the talent-pool uniqueness key.</td>
+              <td><code>security.email_fingerprint</code></td>
+            </tr>
+            <tr>
+              <td><b>Epoch</b></td>
+              <td>A counter in the run context, incremented when a gate is rejected and the workflow loops back. Step keys include the epoch, so the re-drafted branch executes afresh while everything committed before it stays immutable.</td>
+              <td><code>run.context["epoch"]</code></td>
+            </tr>
+            <tr>
+              <td><b>Escalation</b></td>
+              <td>What happens when an approval passes its <code>due_at</code>: the row flips to <code>ESCALATED</code> and the run’s wake-up time moves out. It is never an auto-approval or an auto-rejection.</td>
+              <td><code>scheduler</code>, <code>approvals.status</code></td>
+            </tr>
+            <tr>
+              <td><b>Evidence floor</b></td>
+              <td>The minimum match score a profile must reach to be recommended — 55 out of 100 by default (<code>matching.min_score_to_recommend</code>). Profiles below it are shown with their gaps, not hidden, but cannot be selected.</td>
+              <td><code>config/app.yaml</code>, <code>ShortlistAgent</code></td>
+            </tr>
+            <tr>
+              <td><b>Evidence-based scoring</b></td>
+              <td>Each match score decomposes into weighted criteria (must-have skills 0.35, relevant experience 0.20, domain 0.15, responsibilities 0.15, location 0.10, notice period 0.05) and reports what matched and what did not.</td>
+              <td><code>agents/matching.py</code></td>
+            </tr>
+            <tr>
+              <td><b>Fail-closed</b></td>
+              <td>The default when something is unknown or unconfigured: an unknown flag is disabled, a live adapter without credentials raises a configuration error, an unknown agent fails the step, a tool without approval is denied. There is no silent fallback to simulated data.</td>
+              <td>throughout <code>core/</code>, <code>integrations/live.py</code></td>
+            </tr>
+            <tr>
+              <td><b>Fan-out / fan-in</b></td>
+              <td>A <code>fanout</code> node creates one child run per item in a context list; a <code>join</code> node waits until no child is non-terminal, then follows <code>on_complete</code> (or <code>on_timeout</code>).</td>
+              <td><code>engine._fanout</code>, <code>_count_pending_children</code></td>
+            </tr>
+            <tr>
+              <td><b>Feature flag</b></td>
+              <td>A named capability that resolves config file → <code>FEATURE__*</code> environment variable → per-tenant override row. Unknown or missing flags are off, with a warning log.</td>
+              <td><code>core/flags.py</code>, <code>config/features.yaml</code></td>
+            </tr>
+            <tr>
+              <td><b>Gate</b></td>
+              <td>A workflow node that blocks the run until a human with the right role decides. It writes the approval and the <code>WAITING_APPROVAL</code> status in one transaction, so a gate cannot exist without a pending approval or vice versa.</td>
+              <td><code>engine._plan_gate</code></td>
+            </tr>
+            <tr>
+              <td><b>HITL</b></td>
+              <td>Human-in-the-loop. In this product it means every gate in the <code>/approvals</code> inbox: JD, shortlist, outreach, interview confirmation, hiring decision, offer approval.</td>
+              <td><code>services/approvals.py</code></td>
+            </tr>
+            <tr>
+              <td><b>Idempotency key</b></td>
+              <td><code>sha256(run_id | node | epoch | attempt)</code>, unique in <code>workflow_steps</code>. It is what makes “kill the process and restart” safe: a second attempt finds the existing row and either reuses it or sees <code>COMMITTED</code> and advances.</td>
+              <td><code>workflow_steps.idempotency_key</code></td>
+            </tr>
+            <tr>
+              <td><b>Knockout</b></td>
+              <td>A screening flag that marks a profile as failing a stated requirement — skill gap, experience below the minimum, notice period too long, low match confidence. It records the reason and sets <code>passed=false</code> / <code>needs_review</code>; the profile is not deleted and ranking still uses the match score.</td>
+              <td><code>agents/screening.py</code></td>
+            </tr>
+            <tr>
+              <td><b>Lease</b></td>
+              <td>A 60-second claim on a run (<code>lock_owner</code> + <code>lock_expires_at</code>) taken with a conditional update. Only the holder executes the run; a crashed holder’s lease expires and another worker can take over.</td>
+              <td><code>engine.tick</code>, <code>scheduler</code></td>
+            </tr>
+            <tr>
+              <td><b>Match score</b></td>
+              <td>A 0–100 weighted coverage of the requisition’s declared criteria. It is evidence coverage, not a prediction of performance or a hiring recommendation.</td>
+              <td><code>agents/matching.py</code></td>
+            </tr>
+            <tr>
+              <td><b>Opt-out</b></td>
+              <td>A candidate’s request to stop contact, stored as <code>consent.opted_out</code>. The send effect raises a policy error before the messaging port is called, so an opt-out cannot be “worked around” by a rerun.</td>
+              <td><code>engine._effect_send_message</code></td>
+            </tr>
+            <tr>
+              <td><b>PAUSED_BUDGET</b></td>
+              <td>A run status meaning the governor stopped it. It is not a failure: raising the budget via <code>POST /workflows/runs/{id}/resume-budget</code> puts it back to <code>RUNNING</code>.</td>
+              <td><code>domain/enums.py</code></td>
+            </tr>
+            <tr>
+              <td><b>Payload</b></td>
+              <td>The frozen input a gate presents for a decision (JD text and criteria, shortlist rows, outreach drafts, offer terms). It is snapshotted into the approval so a decision is made against what was shown, not what exists later.</td>
+              <td><code>engine._gate_payload</code></td>
+            </tr>
+            <tr>
+              <td><b>Provenance</b></td>
+              <td>Where a profile came from and when: connector key, external id, retrieval timestamp, and for Hacker News the thread URL. Stored per candidate in <code>candidate_sources</code> and mirrored in profile metadata.</td>
+              <td><code>candidate_sources</code></td>
+            </tr>
+            <tr>
+              <td><b>Readiness</b></td>
+              <td>Two different things, both called readiness. <code>GET /readyz</code> checks the database; <code>GET /sourcing/connectors/{key}/readiness</code> is a static go-live checklist that performs no network call.</td>
+              <td><code>main.py</code>, <code>services/connectors.py</code></td>
+            </tr>
+            <tr>
+              <td><b>Replay</b></td>
+              <td>Folding a run’s <code>workflow_events</code> in sequence to rebuild its context, then comparing the result with the live state. The event log is the audit of record for what the engine did.</td>
+              <td><code>workflow_events</code></td>
+            </tr>
+            <tr>
+              <td><b>Run</b></td>
+              <td>One instance of a workflow definition bound to a subject (a requisition or an application), with pinned definition version, status, budget, usage, context and lease.</td>
+              <td><code>workflow_runs</code></td>
+            </tr>
+            <tr>
+              <td><b>Scorecard</b></td>
+              <td>Structured interviewer feedback — three criteria scored 1–5 plus an outcome and free-text notes — which feeds the hiring-decision gate summary.</td>
+              <td><code>Interviews</code>, <code>interview_intelligence</code></td>
+            </tr>
+            <tr>
+              <td><b>Shortlist</b></td>
+              <td>The top-ranked applications above the evidence floor, capped at 12 (<code>matching.max_shortlist</code>), presented to a recruiter who must select at least one before outreach can start.</td>
+              <td><code>ShortlistAgent</code>, <code>shortlist_approval</code></td>
+            </tr>
+            <tr>
+              <td><b>Signal</b></td>
+              <td>A node that parks a run in <code>WAITING_SIGNAL</code> until an external event arrives (a candidate reply, a reply timeout) and moves along <code>on_signal</code> or the timeout edge.</td>
+              <td><code>engine.signal</code></td>
+            </tr>
+            <tr>
+              <td><b>Step</b></td>
+              <td>One row per node execution: node name, type, agent, attempt, epoch, status (running / committed / failed / waiting), input payload, output, idempotency key.</td>
+              <td><code>workflow_steps</code></td>
+            </tr>
+            <tr>
+              <td><b>Tenant (org)</b></td>
+              <td>An organisation identified by <code>org_id</code>, carried in the JWT and applied as a filter on every tenant-owned query. Two tenants are seeded to prove the separation.</td>
+              <td><code>organizations</code>, services</td>
+            </tr>
+            <tr>
+              <td><b>Trace id</b></td>
+              <td>A per-request identifier taken from <code>x-request-id</code> or generated, echoed in the response header, attached to log lines, workflow events and audit rows. It is the join key when debugging a run.</td>
+              <td><code>core/logging.py</code></td>
+            </tr>
+            <tr>
+              <td><b>Transition table</b></td>
+              <td>The allow-list of run status changes. Anything not in it raises <code>InvalidTransition</code> (409) rather than corrupting a run, which is why a cancelled run cannot be silently resumed.</td>
+              <td><code>domain/enums.py</code></td>
+            </tr>
+            <tr>
+              <td><b>Workflow definition</b></td>
+              <td>A YAML file with <code>key</code>, <code>version</code> and typed nodes (agent, gate, fanout, join, router, signal, end). Runs pin the version they started on, so editing a definition never changes work in flight.</td>
+              <td><code>config/workflows/</code></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            Two words are overloaded in this codebase and worth disambiguating when you write tickets:
+            “readiness” (health check vs connector checklist) and “approval” (the gate node vs the
+            approval row vs the decision endpoint). Prefer the table’s exact term —
+            <code>gate</code>, <code>approval</code>, <code>decision</code> — in bug reports.
+          </p>
+        </div>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

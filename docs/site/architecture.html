@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>System architecture · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="architecture.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">Architecture</div>
+        <h1>System architecture</h1>
+        <p class="lede">
+          TalentOrigin is one Python deployable: an API process that also runs its own workflow
+          scheduler, backed by a single SQLite file. Two front ends talk to it — the React SPA used
+          for the full product and a Streamlit app built for the hosted demo. This page follows a
+          request from the browser through the service layer into a committed workflow step, and
+          marks which parts of the picture are real and which are simulated.
+        </p>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#context">System context</a>
+          <a href="#containers">Containers and processes</a>
+          <a href="#layers">Backend layers</a>
+          <a href="#request">Request path and trace ids</a>
+          <a href="#agent-path">Agent step execution</a>
+          <a href="#stack">Tech stack</a>
+          <a href="#repo">Repository map</a>
+        </div>
+
+        <h2 id="context">System context</h2>
+        <p>
+          A recruiter works in one of two front ends. Both speak JSON over HTTP to the same FastAPI
+          application; neither one owns business logic. Everything that decides, waits, retries or
+          records lives behind <code>/api/v1</code>, in services and in the orchestration engine.
+        </p>
+
+        <div class="diagram">
+          <svg viewBox="0 0 920 512" role="img" aria-label="System context: browser to React or Streamlit front end, FastAPI, orchestrator and agents, SQLite, integration ports and external systems">
+            <defs>
+              <marker id="ctx-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="dgm-arrow"></path>
+              </marker>
+            </defs>
+
+            <rect x="414" y="20" width="398" height="56" rx="9" class="dgm-box"></rect>
+            <text x="613" y="42" text-anchor="middle" class="dgm-title">SQLite — var/hiring.db</text>
+            <text x="613" y="60" text-anchor="middle" class="dgm-label">19 tables · WAL · single writer · context, budget and usage as JSON</text>
+
+            <rect x="20" y="150" width="150" height="80" rx="10" class="dgm-box"></rect>
+            <text x="95" y="176" text-anchor="middle" class="dgm-title">Recruiter</text>
+            <text x="95" y="194" text-anchor="middle" class="dgm-label">browser session</text>
+            <text x="95" y="210" text-anchor="middle" class="dgm-label">SPA or Streamlit</text>
+
+            <rect x="200" y="96" width="180" height="92" rx="10" class="dgm-box"></rect>
+            <text x="290" y="122" text-anchor="middle" class="dgm-title">React SPA</text>
+            <text x="290" y="140" text-anchor="middle" class="dgm-label">React 19 · Vite :5173</text>
+            <text x="290" y="156" text-anchor="middle" class="dgm-label">16 route screens · Bearer JWT</text>
+            <text x="290" y="172" text-anchor="middle" class="dgm-label">full product UI</text>
+
+            <rect x="200" y="232" width="180" height="92" rx="10" class="dgm-box"></rect>
+            <text x="290" y="258" text-anchor="middle" class="dgm-title">Streamlit app</text>
+            <text x="290" y="276" text-anchor="middle" class="dgm-label">streamlit_app.py</text>
+            <text x="290" y="292" text-anchor="middle" class="dgm-label">6 pages · httpx client</text>
+            <text x="290" y="308" text-anchor="middle" class="dgm-label">hosted demo UI</text>
+
+            <rect x="414" y="110" width="180" height="112" rx="10" class="dgm-accent"></rect>
+            <text x="504" y="136" text-anchor="middle" class="dgm-title">FastAPI :8010</text>
+            <text x="504" y="154" text-anchor="middle" class="dgm-label">/api/v1 · 46 endpoints</text>
+            <text x="504" y="170" text-anchor="middle" class="dgm-label">JWT · RBAC · problem+json</text>
+            <text x="504" y="186" text-anchor="middle" class="dgm-label">routers: core · hiring · ops</text>
+            <text x="504" y="202" text-anchor="middle" class="dgm-label">/healthz · /readyz · /metrics</text>
+
+            <rect x="632" y="110" width="180" height="96" rx="10" class="dgm-accent"></rect>
+            <text x="722" y="136" text-anchor="middle" class="dgm-title">Orchestrator</text>
+            <text x="722" y="154" text-anchor="middle" class="dgm-label">durable runs · 60 s leases</text>
+            <text x="722" y="170" text-anchor="middle" class="dgm-label">scheduler ×2 threads, 2 s tick</text>
+            <text x="722" y="186" text-anchor="middle" class="dgm-label">gates · fanout · signals · budget</text>
+
+            <rect x="632" y="236" width="180" height="92" rx="10" class="dgm-box"></rect>
+            <text x="722" y="262" text-anchor="middle" class="dgm-title">Agents</text>
+            <text x="722" y="280" text-anchor="middle" class="dgm-label">13 classes, typed IO</text>
+            <text x="722" y="296" text-anchor="middle" class="dgm-label">return effects, never writes</text>
+            <text x="722" y="312" text-anchor="middle" class="dgm-label">policy checked per tool</text>
+
+            <rect x="414" y="272" width="180" height="84" rx="10" class="dgm-box"></rect>
+            <text x="504" y="298" text-anchor="middle" class="dgm-title">Integration ports</text>
+            <text x="504" y="316" text-anchor="middle" class="dgm-label">Source · Messaging · Calendar</text>
+            <text x="504" y="332" text-anchor="middle" class="dgm-label">factory swaps simulated ↔ live</text>
+
+            <rect x="20" y="404" width="170" height="66" rx="10" class="dgm-box"></rect>
+            <text x="105" y="428" text-anchor="middle" class="dgm-title">Hacker News</text>
+            <text x="105" y="446" text-anchor="middle" class="dgm-label">Algolia API · live, no key</text>
+
+            <rect x="205" y="404" width="180" height="66" rx="10" class="dgm-box"></rect>
+            <text x="295" y="428" text-anchor="middle" class="dgm-title">Naukri · LinkedIn · Indeed</text>
+            <text x="295" y="446" text-anchor="middle" class="dgm-label">adapter built, disabled</text>
+
+            <rect x="400" y="404" width="180" height="66" rx="10" class="dgm-box"></rect>
+            <text x="490" y="428" text-anchor="middle" class="dgm-title">Email · WhatsApp · Cal</text>
+            <text x="490" y="446" text-anchor="middle" class="dgm-label">simulated adapters</text>
+
+            <rect x="595" y="404" width="180" height="66" rx="10" class="dgm-box"></rect>
+            <text x="685" y="428" text-anchor="middle" class="dgm-title">LLM</text>
+            <text x="685" y="446" text-anchor="middle" class="dgm-label">fake (default) or OpenAI</text>
+
+            <path d="M170,172 C182,150 190,132 200,124" class="dgm-line" marker-end="url(#ctx-arrow)"></path>
+            <path d="M170,208 C182,230 190,248 200,256" class="dgm-line" marker-end="url(#ctx-arrow)"></path>
+            <path d="M380,142 C396,148 402,166 414,172" class="dgm-line" marker-end="url(#ctx-arrow)"></path>
+            <text x="376" y="136" class="dgm-label">JSON</text>
+            <path d="M380,278 C396,272 402,250 414,238" class="dgm-line" marker-end="url(#ctx-arrow)"></path>
+            <text x="336" y="302" class="dgm-label">127.0.0.1</text>
+            <path d="M594,166 L632,166" class="dgm-line" marker-end="url(#ctx-arrow)"></path>
+            <text x="600" y="158" class="dgm-label">tick</text>
+            <path d="M722,206 L722,236" class="dgm-line" marker-end="url(#ctx-arrow)"></path>
+            <path d="M632,290 L594,290" class="dgm-line" marker-end="url(#ctx-arrow)"></path>
+            <path d="M470,110 L470,76" class="dgm-line" marker-end="url(#ctx-arrow)"></path>
+            <path d="M722,110 L722,76" class="dgm-line" marker-end="url(#ctx-arrow)"></path>
+            <path d="M490,356 L490,404" class="dgm-line" marker-end="url(#ctx-arrow)"></path>
+            <path d="M552,356 C568,378 600,392 626,404" class="dgm-line" marker-end="url(#ctx-arrow)"></path>
+            <path d="M452,356 C424,378 372,392 336,404" class="dgm-line" stroke-dasharray="4 4" marker-end="url(#ctx-arrow)"></path>
+            <path d="M424,356 C340,376 190,386 122,404" class="dgm-line" marker-end="url(#ctx-arrow)"></path>
+
+            <text x="20" y="494" class="dgm-label">Solid: in-repo call path. Dashed: partner boards that stay disabled without credentials.</text>
+          </svg>
+        </div>
+
+        <table>
+          <thead>
+            <tr><th>System</th><th>Role</th><th>Status in this build</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>React SPA (<code>frontend/src</code>)</td>
+              <td>Full product UI — dashboard, pipeline, HITL inbox, sourcing, runs, admin</td>
+              <td><span class="badge ok">working</span> dev server on 5173</td>
+            </tr>
+            <tr>
+              <td>Streamlit app (<code>streamlit_app.py</code>)</td>
+              <td>Demo UI for Streamlit Community Cloud; starts the API in-process</td>
+              <td><span class="badge ok">working</span> six pages, no SPA build</td>
+            </tr>
+            <tr>
+              <td>FastAPI (<code>hiring.main:app</code>)</td>
+              <td>Auth, RBAC, use cases, orchestration control, health probes</td>
+              <td><span class="badge ok">working</span> 46 versioned endpoints</td>
+            </tr>
+            <tr>
+              <td>Orchestrator + scheduler</td>
+              <td>Durable run state, gates, fanout, retries, budgets, lease-based claims</td>
+              <td><span class="badge ok">working</span> in-process threads</td>
+            </tr>
+            <tr>
+              <td>Hacker News (Algolia)</td>
+              <td>Live “Who wants to be hired?” sourcing with comment provenance</td>
+              <td><span class="badge ok">live</span> public, no credentials</td>
+            </tr>
+            <tr>
+              <td>Naukri / LinkedIn / Indeed / internal / referrals</td>
+              <td>Partner search adapters behind <code>SourceAdapter</code></td>
+              <td><span class="badge bad">disabled</span> until credentials exist</td>
+            </tr>
+            <tr>
+              <td>Email, WhatsApp, calendar</td>
+              <td>Outbound messages and interview scheduling</td>
+              <td><span class="badge warn">simulated</span> recorded, not delivered</td>
+            </tr>
+            <tr>
+              <td>LLM</td>
+              <td>JD phrasing, classification, message drafting</td>
+              <td><span class="badge warn">fake</span> deterministic; OpenAI optional</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            <b>One process, one file.</b> The API and the scheduler are the same Python process, and
+            the database is a file under <code>var/hiring.db</code>. That is deliberate for the pilot:
+            it makes the whole system runnable with <code>python -m hiring.cli serve</code>. It also
+            means there is no horizontal scaling, no read replica and no second writer — see
+            <a href="deployment.html">Deployment &amp; operations</a> for what changes in production.
+          </p>
+        </div>
+
+        <h2 id="containers">Containers and processes</h2>
+        <p>
+          A local session runs the API (with its scheduler threads), the Vite dev server, and
+          optionally the Streamlit app or the partner test double. Every one of them is started by a
+          command in the repository — there is no container image or process supervisor yet.
+        </p>
+
+        <div class="diagram">
+          <svg viewBox="0 0 900 330" role="img" aria-label="Container diagram: Vite dev server and Streamlit both reach FastAPI processes which share one SQLite file">
+            <defs>
+              <marker id="ctr-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="dgm-arrow"></path>
+              </marker>
+            </defs>
+
+            <rect x="20" y="36" width="200" height="86" rx="10" class="dgm-box"></rect>
+            <text x="120" y="64" text-anchor="middle" class="dgm-title">Vite dev server</text>
+            <text x="120" y="82" text-anchor="middle" class="dgm-label">:5173 · React SPA</text>
+            <text x="120" y="98" text-anchor="middle" class="dgm-label">proxies /api, /healthz</text>
+
+            <rect x="300" y="36" width="250" height="120" rx="10" class="dgm-accent"></rect>
+            <text x="425" y="64" text-anchor="middle" class="dgm-title">uvicorn :8010</text>
+            <text x="425" y="82" text-anchor="middle" class="dgm-label">FastAPI app + lifespan</text>
+            <text x="425" y="98" text-anchor="middle" class="dgm-label">scheduler ×2 daemon threads</text>
+            <text x="425" y="114" text-anchor="middle" class="dgm-label">create_all + seed when env=dev</text>
+            <text x="425" y="130" text-anchor="middle" class="dgm-label">JSON logs only outside dev/test</text>
+
+            <rect x="630" y="36" width="250" height="240" rx="10" class="dgm-box"></rect>
+            <text x="755" y="64" text-anchor="middle" class="dgm-title">SQLite file</text>
+            <text x="755" y="82" text-anchor="middle" class="dgm-label">var/hiring.db (or /tmp in Cloud)</text>
+            <text x="755" y="98" text-anchor="middle" class="dgm-label">WAL · foreign_keys=ON</text>
+            <text x="755" y="114" text-anchor="middle" class="dgm-label">busy_timeout 5 s</text>
+            <text x="755" y="130" text-anchor="middle" class="dgm-label">19 tables · no migrations</text>
+            <text x="755" y="164" text-anchor="middle" class="dgm-label">one logical writer;</text>
+            <text x="755" y="180" text-anchor="middle" class="dgm-label">both API processes would</text>
+            <text x="755" y="196" text-anchor="middle" class="dgm-label">contend for the same file</text>
+
+            <rect x="20" y="190" width="200" height="86" rx="10" class="dgm-box"></rect>
+            <text x="120" y="218" text-anchor="middle" class="dgm-title">Streamlit server</text>
+            <text x="120" y="236" text-anchor="middle" class="dgm-label">:8501 · streamlit_app.py</text>
+            <text x="120" y="252" text-anchor="middle" class="dgm-label">session state holds the token</text>
+
+            <rect x="300" y="196" width="250" height="80" rx="10" class="dgm-accent"></rect>
+            <text x="425" y="224" text-anchor="middle" class="dgm-title">uvicorn thread :8765</text>
+            <text x="425" y="242" text-anchor="middle" class="dgm-label">same create_app(), loopback only</text>
+            <text x="425" y="258" text-anchor="middle" class="dgm-label">started once per server process</text>
+
+            <path d="M220,80 L300,96" class="dgm-line" marker-end="url(#ctr-arrow)"></path>
+            <text x="226" y="72" class="dgm-label">HTTP</text>
+            <path d="M220,232 L300,236" class="dgm-line" marker-end="url(#ctr-arrow)"></path>
+            <text x="236" y="222" class="dgm-label">httpx</text>
+            <path d="M550,96 L630,110" class="dgm-line" marker-end="url(#ctr-arrow)"></path>
+            <path d="M550,236 L630,240" class="dgm-line" marker-end="url(#ctr-arrow)"></path>
+            <text x="300" y="300" class="dgm-label">Only the API process may touch the database; Streamlit talks HTTP, never SQL.</text>
+          </svg>
+        </div>
+
+        <table>
+          <thead>
+            <tr><th>Process</th><th>Port</th><th>What it does</th><th>Started by</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>API + scheduler</td><td>8010</td><td><code>hiring.main:app</code>; routers under <code>/api/v1</code>, probes at <code>/healthz</code>, <code>/readyz</code>, <code>/metrics</code></td><td><code>python -m hiring.cli serve</code></td></tr>
+            <tr><td>Scheduler threads</td><td>—</td><td>Claims due runs, advances them, escalates overdue approvals, reconciles headcount</td><td>FastAPI lifespan</td></tr>
+            <tr><td>Vite dev server</td><td>5173</td><td>React SPA; proxies <code>/api</code> and <code>/healthz</code> to 8010 (<code>frontend/vite.config.ts</code>)</td><td><code>npm run dev</code></td></tr>
+            <tr><td>Streamlit server</td><td>8501</td><td>Hosted UI; boots an API on 127.0.0.1:8765 inside the same process</td><td><code>streamlit run streamlit_app.py</code></td></tr>
+            <tr><td>Partner gateway</td><td>8020</td><td>Local implementation of the documented partner contract (bearer auth, <code>POST /search</code>, <code>GET /health</code>) for exercising the live path</td><td><code>tools/partner_gateway.py</code></td></tr>
+          </tbody>
+        </table>
+
+        <figure>
+          <div class="shot"><img src="../screenshots/dashboard-v3-light.png" alt="TalentOrigin dashboard with KPI cards, pipeline flow chart, approvals panel, hiring funnel and source mix"></div>
+          <figcaption>The React SPA — the surface that consumes the API. KPI row, pipeline flow, approvals queue, funnel and source mix all read from service endpoints.</figcaption>
+        </figure>
+
+        <h2 id="layers">Backend layers</h2>
+        <p>
+          The package layout encodes one rule: HTTP never decides, agents never write. Requests enter
+          through <code>api</code>, call a service, and a service either answers from the database or
+          asks the orchestrator to advance a run. Agents receive a payload, return typed effects, and
+          the engine persists them.
+        </p>
+
+        <table>
+          <thead>
+            <tr><th>Package</th><th>Owns</th><th>Depends on</th><th>Notes</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>api/</code></td>
+              <td>Routers (<code>core</code>, <code>hiring</code>, <code>ops</code>), auth dependency, RFC 9457 errors</td>
+              <td><code>services</code>, <code>core</code>, the agent registry for <code>/meta</code></td>
+              <td>46 endpoints; admin user/flag routes touch models directly (see callout)</td>
+            </tr>
+            <tr>
+              <td><code>services/</code></td>
+              <td>Use cases: auth, requisitions, candidates, approvals, delivery, offers, connectors, talent pool, workflows/analytics, audit</td>
+              <td><code>domain</code>, <code>orchestration</code>, <code>integrations</code></td>
+              <td>Owns transaction boundaries and <code>principal.require()</code> checks</td>
+            </tr>
+            <tr>
+              <td><code>orchestration/</code></td>
+              <td>Engine, scheduler, YAML definition registry, policy engine, per-step agent context</td>
+              <td><code>domain</code>, <code>agents</code>, <code>integrations</code></td>
+              <td>Only layer that writes workflow state</td>
+            </tr>
+            <tr>
+              <td><code>agents/</code></td>
+              <td>13 agent classes, Pydantic input/output models, effect intents, skill taxonomy</td>
+              <td><code>domain</code>, ports</td>
+              <td>No database access, no HTTP; returns <code>Effect</code> objects</td>
+            </tr>
+            <tr>
+              <td><code>integrations/</code></td>
+              <td>Ports, adapter factory, connector catalog, HN/manual/LinkedIn providers, simulated adapters, LLM client</td>
+              <td><code>core</code></td>
+              <td>The only place that knows simulated from live</td>
+            </tr>
+            <tr>
+              <td><code>domain/</code></td>
+              <td>SQLAlchemy models (19 tables), enums, allowed state transitions</td>
+              <td>stdlib</td>
+              <td>No behaviour beyond defaults and mixins</td>
+            </tr>
+            <tr>
+              <td><code>core/</code></td>
+              <td>Settings, feature flags, clock, ids, security (JWT, scrypt, <code>FieldCipher</code>), logging, typed errors</td>
+              <td>—</td>
+              <td>Nothing imports <code>api</code></td>
+            </tr>
+            <tr>
+              <td><code>db.py</code></td>
+              <td>Engine, session factory, SQLite pragmas, <code>ping()</code></td>
+              <td><code>domain</code></td>
+              <td>Called by services and the engine, not by agents</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>The repository layer is a placeholder.</b> <code>backend/src/hiring/repositories/</code>
+            contains an empty <code>__init__.py</code>. Services compose SQLAlchemy <code>select()</code>
+            statements themselves, and the admin user/flag routes in
+            <code>api/routes/core.py</code> read and write models without going through a service.
+            <code>docs/architecture.md</code> describes a <code>TenantScope</code> repository object
+            that does not exist; tenancy is enforced by explicit <code>org_id</code> predicates inside
+            each query.
+          </p>
+        </div>
+
+        <h2 id="request">Request path and trace ids</h2>
+        <p>
+          Every call is traceable end to end from one header. The middleware accepts an inbound
+          <code>x-request-id</code> or mints a UUID, stores it in a context variable, echoes it on the
+          response and stamps it on audit rows and error bodies.
+        </p>
+
+        <ol class="steps">
+          <li><b>Transport</b> — the browser calls <code>/api/v1/…</code> with <code>Authorization: Bearer &lt;jwt&gt;</code>. In dev, Vite proxies <code>/api</code> to <code>localhost:8010</code>, so the SPA is same-origin.</li>
+          <li><b>Trace context</b> — <code>request_context</code> middleware sets <code>trace_id</code> from <code>x-request-id</code> or <code>uuid4().hex</code>, and returns <code>x-trace-id</code> plus <code>x-response-time-ms</code>.</li>
+          <li><b>CORS</b> — origins come from <code>app.cors_origins</code> (<code>localhost:5173</code>, <code>127.0.0.1:5173</code> by default); anything else is rejected by the browser.</li>
+          <li><b>Authentication</b> — <code>principal_dep</code> decodes the HS256 token into <code>Principal(user_id, org_id, email, roles, name)</code>. Missing or expired tokens raise 401; the token carries roles, not permissions.</li>
+          <li><b>Authorization</b> — the route calls <code>principal.require("requisition:read")</code>; the permission set is the union of the roles in <code>core/security.py</code>. Cross-tenant rows are filtered by <code>org_id</code> and return 404, not 403.</li>
+          <li><b>Use case</b> — a service opens <code>Database.session()</code> (commit on success, rollback on exception), applies the change, and appends an <code>audit_logs</code> row carrying <code>before_hash</code>, <code>after_hash</code>, actor and the current trace id.</li>
+          <li><b>Orchestration hand-off</b> — launch and offer endpoints call <code>orchestrator.start()</code> and then <code>tick()</code> inline, so the first steps run inside the request and inherit its trace id. Later steps are advanced by scheduler threads.</li>
+          <li><b>Response or error</b> — success returns the serialized DTO; failures return <code>application/problem+json</code> with <code>code</code>, <code>detail</code>, <code>instance</code> and <code>trace_id</code>.</li>
+        </ol>
+
+        <pre><code>curl -s -D - -X POST http://localhost:8010/api/v1/requisitions \
+  -H "Authorization: Bearer ***" \
+  -H "x-request-id: demo-42" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Senior Java Engineer","positions":2}' | head -20
+
+# HTTP/1.1 201 Created
+# x-trace-id: demo-42
+# x-response-time-ms: 38.4
+# content-type: application/json</code></pre>
+
+        <table>
+          <thead>
+            <tr><th>Where the trace id surfaces</th><th>Field</th><th>Populated when</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Response headers</td><td><code>x-trace-id</code>, <code>x-response-time-ms</code></td><td>Every HTTP request</td></tr>
+            <tr><td>Error body</td><td><code>trace_id</code></td><td>Any problem+json response</td></tr>
+            <tr><td>Log lines</td><td><code>trace_id</code></td><td>Always in JSON logs (staging/prod); dev logs are plain text and omit it</td></tr>
+            <tr><td><code>audit_logs</code></td><td><code>trace_id</code></td><td>State changes made through a service during a request</td></tr>
+            <tr><td><code>workflow_steps</code> / <code>workflow_events</code></td><td>—</td><td>No column: workflow rows carry run, node, attempt and timestamps only</td></tr>
+          </tbody>
+        </table>
+
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>Trace continuity stops at the scheduler.</b> Work started by a request inherits its
+            trace id, but the scheduler runs in daemon threads with an empty <code>trace_id</code>
+            context variable. A step that executes two seconds later has no trace id in its logs or
+            audit row — correlate it by <code>run_id</code> and node instead.
+          </p>
+        </div>
+
+        <h2 id="agent-path">Agent step execution</h2>
+        <p>
+          The engine, not the agent, owns state. One tick claims a run under a lease, plans the next
+          node, executes one agent with an explicit context, and commits the result together with its
+          side effects.
+        </p>
+
+        <ol class="steps">
+          <li><b>Claim</b> — <code>Scheduler.tick_once()</code> selects runs in <code>created</code>, <code>running</code>, <code>waiting_children</code> or <code>waiting_signal</code> with <code>next_run_at &lt;= now</code> and no live lease, then writes <code>lock_owner</code> and a 60-second <code>lock_expires_at</code> in one UPDATE. Batch size 10, one pass every 2 seconds.</li>
+          <li><b>Plan</b> — <code>Orchestrator.tick()</code> loops up to 40 nodes. <code>_plan()</code> loads the definition version pinned on the run and dispatches on node type: <code>agent</code>, <code>gate</code>, <code>router</code>, <code>join</code>, <code>signal</code>, <code>fanout</code>, <code>end</code>.</li>
+          <li><b>Idempotency key</b> — <code>sha256(run_id|node|epoch|attempt)</code>, unique in <code>workflow_steps</code>. A committed row advances to the next node; a failed row is retried after exponential backoff; attempt 4 fails the run (<code>max_attempts: 3</code>).</li>
+          <li><b>Budget pre-check</b> — tokens, USD and wall clock against <code>run.budget</code> (default 60k tokens, $25, 3600 s). A breach sets <code>paused_budget</code> and reschedules; it does not fail the run.</li>
+          <li><b>Step reservation</b> — the <code>workflow_steps</code> row is inserted as <code>running</code> and a <code>step.started</code> event appended in the same transaction, before the agent is invoked.</li>
+          <li><b>Agent context</b> — <code>AgentContext</code> is built per step: org, run, step, agent key, clock, flags, settings, policy engine, LLM, the currently available source adapters, messaging, calendar, the tool grants from approved gates, and the trace id.</li>
+          <li><b>Execute</b> — <code>build_agent(key, ctx)</code> validates the payload against <code>input_model</code>, runs <code>execute()</code>, validates the <code>AgentResult</code>. Any other exception becomes a <code>StepError</code> with a failure class, never an uncaught 500.</li>
+          <li><b>Commit</b> — the engine applies each returned effect in one transaction. Side-effect tools are re-checked against <code>PolicyEngine</code> using the run’s approved gates; each invocation writes a <code>tool_invocations</code> row keyed <code>step:index:effect</code>. Context is merged under <code>steps[node]</code>, token and cost usage accumulate, <code>step.succeeded</code> is appended and <code>current_node</code> advances.</li>
+          <li><b>Release</b> — the lease is cleared in a <code>finally</code> block, so a crashed tick is reclaimable after expiry rather than stuck forever.</li>
+        </ol>
+
+        <table>
+          <thead>
+            <tr><th>Failure class</th><th>Retried?</th><th>Typical cause</th><th>Where it is set</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>transient</code></td><td>Yes, base 2 s × 2<sup>n</sup></td><td>Adapter timeout, 429, deadlock</td><td>Port adapters and unexpected exceptions</td></tr>
+            <tr><td><code>validation</code></td><td>No</td><td>Agent output fails its Pydantic model, missing email</td><td>Agent base class, effect handlers</td></tr>
+            <tr><td><code>policy</code></td><td>No</td><td>Tool not granted, autonomy forbids the call</td><td><code>AgentContext.call_tool</code>, <code>_apply_effect</code></td></tr>
+            <tr><td><code>configuration</code></td><td>No</td><td>Unknown agent, missing node, live adapter without credentials</td><td>Registry, factory, planner</td></tr>
+            <tr><td><code>terminal</code></td><td>No</td><td>Domain invariant broken</td><td>Agent implementations</td></tr>
+          </tbody>
+        </table>
+
+        <h2 id="stack">Tech stack</h2>
+        <table>
+          <thead>
+            <tr><th>Concern</th><th>Choice</th><th>Declared version</th><th>Notes</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Language</td><td>Python</td><td><code>&gt;=3.12</code></td><td>Typed with <code>from __future__ import annotations</code> throughout</td></tr>
+            <tr><td>HTTP framework</td><td>FastAPI</td><td><code>&gt;=0.121</code></td><td>OpenAPI at <code>/docs</code>, three APIRouters</td></tr>
+            <tr><td>Server</td><td>uvicorn</td><td><code>&gt;=0.38</code></td><td><code>hiring.main:app</code>, lifespan owns the scheduler</td></tr>
+            <tr><td>ORM / database</td><td>SQLAlchemy over SQLite</td><td><code>&gt;=2.0.44</code></td><td>WAL, foreign keys on; <code>postgresql+psycopg</code> URLs are accepted but untested here</td></tr>
+            <tr><td>Validation / settings</td><td>Pydantic, pydantic-settings</td><td><code>&gt;=2.12</code>, <code>&gt;=2.11</code></td><td><code>config/app.yaml</code> → <code>APP__*</code> env → <code>.env</code></td></tr>
+            <tr><td>Auth</td><td>PyJWT, hashlib.scrypt</td><td><code>&gt;=2.10</code></td><td>HS256, 480-minute access token, no refresh token</td></tr>
+            <tr><td>Front end</td><td>React, TypeScript, Vite</td><td>19.2, 5.9, 7.2</td><td>react-router 7, no state library</td></tr>
+            <tr><td>Hosted UI</td><td>Streamlit</td><td><code>&gt;=1.40,&lt;2</code></td><td>Root <code>requirements.txt</code> is the Cloud install set</td></tr>
+            <tr><td>Tests</td><td>pytest, pytest-cov</td><td><code>&gt;=8.4</code>, <code>&gt;=6.0</code></td><td>70 tests across nine files, all passing</td></tr>
+            <tr><td>Lint / types</td><td>ruff, mypy</td><td><code>&gt;=0.13</code>, <code>&gt;=1.18</code></td><td>mypy strict for <code>src</code>, tests excluded</td></tr>
+            <tr><td>Migrations</td><td>Alembic (declared only)</td><td><code>&gt;=1.16</code></td><td>No <code>alembic.ini</code>, no versions directory; schema comes from <code>create_all()</code></td></tr>
+            <tr><td>Packaging / CI</td><td>none</td><td>—</td><td>No Dockerfile, compose file or workflow definition in the repo</td></tr>
+          </tbody>
+        </table>
+
+        <h2 id="repo">Repository map</h2>
+        <p>
+          Backend source is a single installable package (<code>pip install -e "backend[dev]"</code>)
+          with configuration beside it, not inside it: workflows, agent authority and flags are data.
+        </p>
+
+        <pre><code>hiring_agents/
+├─ backend/
+│  ├─ src/hiring/
+│  │  ├─ main.py            FastAPI app, trace middleware, health/metrics
+│  │  ├─ container.py       composition root: settings, db, flags, policies, engine, scheduler
+│  │  ├─ cli.py             init-db · seed · reset · serve · worker · simulate · check
+│  │  ├─ db.py              engine, session factory, SQLite pragmas
+│  │  ├─ seed.py            demo tenant (Acme) + Globex for isolation tests
+│  │  ├─ simulation.py      headless requirement → offer scenario
+│  │  ├─ api/               routes/{core,hiring,ops}.py, deps.py, errors.py
+│  │  ├─ services/          use cases, serializers, audit
+│  │  ├─ orchestration/     engine.py (1.6k lines), scheduler.py, definitions.py, policies.py
+│  │  ├─ agents/            13 agent classes + taxonomy.py (65 skills)
+│  │  ├─ integrations/      ports, factory, catalog, providers/, sim/, llm.py
+│  │  ├─ domain/            models.py (19 tables), enums.py
+│  │  └─ core/              config, flags, clock, ids, security, logging, errors
+│  ├─ tests/                nine test files, 70 tests
+│  └─ pyproject.toml        deps, pytest, ruff, mypy, console script
+├─ config/                  app.yaml · features.yaml · agents.yaml · workflows/*.yaml
+├─ scripts/                 setup.sh (bootstrap) · dev.sh (API + Vite)
+├─ var/                     hiring.db — SQLite file, git-ignored
+├─ frontend/src/            pages/, components/, lib/ (api.ts, auth.tsx)
+├─ streamlit_app.py         hosted demo front end (6 pages)
+├─ tools/                   partner_gateway.py · linkedin_check.py · live_lifecycle_check.py
+├─ docs/                    architecture, orchestration, api, ADRs, screenshots, this site
+└─ requirements.txt         Streamlit Cloud install set</code></pre>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            Configuration is split by purpose: <code>app.yaml</code> for infrastructure and
+            simulation, <code>agents.yaml</code> for what each agent may do, <code>features.yaml</code>
+            for flags, and <code>config/workflows/*.yaml</code> for topology. Four definitions ship —
+            <code>requisition_pipeline</code>, <code>candidate_screening</code>,
+            <code>candidate_outreach</code> (v1 and v2, registry resolves the highest version) and
+            <code>offer_pipeline</code>.
+          </p>
+        </div>
+
+        <p>
+          Next: how the data behind those runs is shaped — <a href="data-model.html">Data model &amp; ERD</a>.
+        </p>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

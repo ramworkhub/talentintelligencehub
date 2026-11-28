@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sourcing &amp; connectors · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+  <style>
+    /* page-local: keep wide endpoint/channel tables scrollable instead of widening the page */
+    .tw { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 16px 0; }
+    .tw table { margin: 0; min-width: 620px; }
+    pre { max-width: 100%; }
+    .doc p code, .doc li code, .doc td code, .doc th code { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body data-page="sourcing.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">Integrations &amp; API</div>
+        <h1>Sourcing and connectors</h1>
+        <p class="lede">
+          Seven connectors are registered and every one of them implements the same
+          <code>SourceAdapter</code> port. Two are feeding pipelines today — the public Hacker News
+          hiring threads and a CSV talent pool. This page covers the channel matrix, the
+          <code>SearchQuery</code>/<code>SearchResult</code> contract, both live adapters end to end,
+          what LinkedIn needs before it can be switched on, and the quota, cost and compliance rules
+          the sourcing agent runs under.
+        </p>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            <b>State on this build.</b> <code>hn</code> is <b>live and enabled</b> against the public
+            Algolia HN API (25 profiles pulled today, last test passed) and <code>manual</code> is
+            enabled for CSV uploads. <code>linkedin</code> has a complete OAuth 2.0 adapter but no
+            credentials, so it is disabled. <code>naukri</code>, <code>indeed</code>,
+            <code>internal</code> and <code>referrals</code> are implemented and disabled. No adapter
+            scrapes a site or drives a browser: a live connector without credentials raises a
+            configuration error instead of falling back to synthetic data.
+          </p>
+        </div>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#channels">Channel matrix</a>
+          <a href="#agent">How the sourcing agent queries adapters</a>
+          <a href="#contract">The SearchQuery / SearchResult contract</a>
+          <a href="#hn">Hacker News adapter, end to end</a>
+          <a href="#csv">CSV pool: import pipeline and encrypted storage</a>
+          <a href="#linkedin">LinkedIn: OAuth, readiness, failure semantics</a>
+          <a href="#quotas">Quotas, cost and budget</a>
+          <a href="#compliance">Compliance guardrails</a>
+          <a href="#operate">Runbook and troubleshooting</a>
+        </div>
+
+        <h2 id="channels">Channel matrix</h2>
+        <p>
+          The catalog (<code>hiring.integrations.catalog</code>) is metadata only: display name,
+          vendor, access model, capabilities and the exact credential fields the wizard must collect.
+          It never performs a network call. Runtime state lives in <code>source_connectors</code>,
+          one row per organisation per key.
+        </p>
+
+        <div class="tw"><table>
+          <thead>
+            <tr><th>Key</th><th>Channel</th><th>Access</th><th>State today</th><th>Needs to go live</th><th>What it returns</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>hn</b></td>
+              <td>Hacker News “Who wants to be hired?” monthly thread</td>
+              <td><span class="badge ok">public</span></td>
+              <td><span class="badge ok">live</span> enabled, quota 1000/day</td>
+              <td>Nothing — no key, no login</td>
+              <td>Top-level comments that carry an email and the hiring template; consent basis <code>public_post</code></td>
+            </tr>
+            <tr>
+              <td><b>manual</b></td>
+              <td>CSV / pasted list stored in <code>talent_pool_entries</code></td>
+              <td><span class="badge">internal</span></td>
+              <td><span class="badge ok">enabled</span> labelled <code>simulated</code></td>
+              <td>Nothing — you supply the rows</td>
+              <td>Whatever you import, with email and phone encrypted at rest</td>
+            </tr>
+            <tr>
+              <td><b>linkedin</b></td>
+              <td>LinkedIn Talent Solutions / Recruiter</td>
+              <td><span class="badge warn">partner</span></td>
+              <td><span class="badge bad">disabled</span> adapter ready, unconfigured; <code>sandbox</code> replays 9 fixtures</td>
+              <td>OAuth client id + secret, ideally a refresh token, LinkedIn-Version, Talent API enabled for the app</td>
+              <td><code>elements[]</code> profiles — email usually absent without Contact Info</td>
+            </tr>
+            <tr>
+              <td><b>naukri</b></td>
+              <td>Info Edge Naukri</td>
+              <td><span class="badge warn">partner</span></td>
+              <td><span class="badge bad">disabled</span> generic HTTP adapter</td>
+              <td><code>base_url</code>, <code>api_key</code> (optional <code>partner_id</code>, <code>region</code>)</td>
+              <td>Partner JSON <code>profiles[]</code> per the documented contract</td>
+            </tr>
+            <tr>
+              <td><b>indeed</b></td>
+              <td>Indeed partner / publisher APIs</td>
+              <td><span class="badge warn">partner</span></td>
+              <td><span class="badge bad">disabled</span> generic HTTP adapter</td>
+              <td><code>base_url</code>, <code>api_key</code></td>
+              <td>Partner JSON <code>profiles[]</code></td>
+            </tr>
+            <tr>
+              <td><b>internal</b></td>
+              <td>Your ATS or talent-pool REST API</td>
+              <td><span class="badge">internal</span></td>
+              <td><span class="badge bad">disabled</span> generic HTTP adapter</td>
+              <td><code>base_url</code>, <code>api_key</code></td>
+              <td>Partner JSON <code>profiles[]</code></td>
+            </tr>
+            <tr>
+              <td><b>referrals</b></td>
+              <td>Employee referral programme</td>
+              <td><span class="badge">internal</span></td>
+              <td><span class="badge bad">disabled</span> simulated only</td>
+              <td>Not offered — a live mode needs an ATS webhook or export</td>
+              <td>Synthetic referral profiles</td>
+            </tr>
+          </tbody>
+        </table></div>
+
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>Read the mode label carefully.</b> <code>manual</code> shows <code>simulated</code>
+            because the row keeps its default mode and the adapter makes no network call — not because
+            the data is fake. <code>ManualPoolAdapter.search()</code> reads your encrypted rows and
+            returns them with cost <code>0</code>. It is the production path for CSV sourcing. The
+            synthetic corpus is a different thing entirely: it is no longer enabled for sourcing and
+            stays only for tests.
+          </p>
+        </div>
+
+        <figure>
+          <div class="shot"><img src="../screenshots/live-sourcing-hn.png" alt="Job boards screen in the live-first state: Hacker News connected, 25 profiles today, manual CSV banner, partner boards disabled"></div>
+          <figcaption>
+            The live-first default: HN is <code>live</code> with 25 of 1,000 daily quota used and a
+            passed connection test; the CSV pool is enabled; Naukri, Indeed, LinkedIn, internal ATS and
+            referrals are disabled. Each card carries quota, cost per profile, last sync, last test and
+            the access model.
+          </figcaption>
+        </figure>
+
+        <h2 id="agent">How the sourcing agent queries adapters</h2>
+        <p>
+          The sourcing step in <code>requisition_pipeline</code> is deliberately dumb about vendors: it
+          builds one query from the parsed requirement and loops over whatever adapters the registry
+          makes available.
+        </p>
+
+        <pre><code>class SourcingInput(BaseModel):
+    requisition_id: str
+    criteria: dict[str, Any] = {}          # must_have, nice_to_have, domains, boolean, ...
+    parsed: dict[str, Any] = {}            # titles, location, seniority from the intake step
+    connectors: list[str] = []             # empty -> every adapter in ctx.sources
+    limit: int = 40
+    exclude_external_ids: list[str] = []</code></pre>
+
+        <ol class="steps">
+          <li><b>Pick the channels.</b> <code>connectors = payload.connectors or list(self.ctx.sources)</code>.
+            <code>ctx.sources</code> comes from <code>IntegrationRegistry.available_sources()</code>, which
+            drops a connector when its channel flag (<code>sourcing.naukri</code>,
+            <code>sourcing.linkedin</code>, <code>sourcing.indeed</code>, <code>sourcing.referrals</code>)
+            is off, or when a live/sandbox adapter reports <code>configured = False</code>.</li>
+          <li><b>Build one query.</b> <code>titles[:6]</code>, <code>must_have[:8]</code>,
+            <code>nice_to_have[:8]</code>, location, min/max experience, <code>domains[:3]</code>,
+            <code>boolean</code>, and the exclusion set. Query construction is identical for every
+            channel; adapters decide what they can honour.</li>
+          <li><b>Ask each adapter, capped per call.</b> The agent calls
+            <code>replace(query, limit=min(remaining, 25))</code> through
+            <code>ctx.call_tool("source.search", adapter.search, ...)</code>, so the policy engine sees
+            every search as a tool call and a denied call is recorded, not executed.</li>
+          <li><b>Deduplicate in-flight.</b> A <code>seen_emails</code> set spans all connectors — the same
+            person found on HN and in a CSV import becomes one effect, not two.</li>
+          <li><b>Emit effects.</b> Each profile becomes
+            <code>source_candidate</code> with <code>idempotency_hint = "&lt;connector&gt;:&lt;external_id&gt;"</code>,
+            the channel key, <code>retrieved_at</code> and the cost reported by the adapter.</li>
+          <li><b>Broaden if the pool is thin.</b> When fewer than <code>max(5, limit // 3)</code> profiles
+            arrive and the <code>sourcing.iterative_broadening</code> flag is on, the agent re-queries
+            every connector with <code>must_skills[:2]</code>, no nice-to-haves, experience widened by
+            two years and <code>limit=10</code>. Broadened effects carry <code>broadened: true</code>.</li>
+        </ol>
+
+        <p>
+          A connector named explicitly but unavailable does not fail the step:
+          <code>ctx.source(key)</code> raises a configuration <code>StepError</code>, the loop catches
+          it, records <code>0</code> for that key and continues. That is what "fail closed" means in
+          practice — the run sources from the channels it can actually reach, and the per-connector
+          counts in the step output show the hole.
+        </p>
+
+        <div class="diagram">
+          <svg viewBox="0 0 940 430" role="img" aria-label="Channel to adapter to SearchResult, then dedupe, candidate and application">
+            <defs>
+              <marker id="srcArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" class="dgm-arrow"></path>
+              </marker>
+            </defs>
+
+            <rect x="12" y="30" width="280" height="120" rx="10" class="dgm-box"></rect>
+            <text x="26" y="54" class="dgm-title">1 · Channels</text>
+            <text x="26" y="80" class="dgm-label">hn — Algolia HN API (live)</text>
+            <text x="26" y="100" class="dgm-label">manual — talent_pool_entries (CSV)</text>
+            <text x="26" y="120" class="dgm-label">linkedin · naukri · indeed (partner)</text>
+
+            <rect x="330" y="30" width="280" height="120" rx="10" class="dgm-accent"></rect>
+            <text x="344" y="54" class="dgm-title">2 · Adapter + port</text>
+            <text x="344" y="80" class="dgm-label">search(SearchQuery) → SearchResult</text>
+            <text x="344" y="100" class="dgm-label">vendor payload → ProfileDraft</text>
+            <text x="344" y="120" class="dgm-label">health() never raises</text>
+
+            <rect x="648" y="30" width="280" height="120" rx="10" class="dgm-box"></rect>
+            <text x="662" y="54" class="dgm-title">3 · Agent result handling</text>
+            <text x="662" y="80" class="dgm-label">profiles[] → source_candidate effects</text>
+            <text x="662" y="100" class="dgm-label">cost accrues to the run budget</text>
+            <text x="662" y="120" class="dgm-label">seen_emails dedupe across channels</text>
+
+            <line x1="292" y1="90" x2="320" y2="90" class="dgm-line" marker-end="url(#srcArrow)"></line>
+            <line x1="610" y1="90" x2="638" y2="90" class="dgm-line" marker-end="url(#srcArrow)"></line>
+            <line x1="788" y1="150" x2="788" y2="232" class="dgm-line" marker-end="url(#srcArrow)"></line>
+            <text x="796" y="196" class="dgm-label">effects[]</text>
+
+            <rect x="648" y="240" width="280" height="120" rx="10" class="dgm-box"></rect>
+            <text x="662" y="264" class="dgm-title">4 · Candidate upsert</text>
+            <text x="662" y="290" class="dgm-label">key = sha256(lower(email)) per org</text>
+            <text x="662" y="310" class="dgm-label">email / phone written encrypted</text>
+            <text x="662" y="330" class="dgm-label">résumé text → Resume row</text>
+
+            <rect x="330" y="240" width="280" height="120" rx="10" class="dgm-box"></rect>
+            <text x="344" y="264" class="dgm-title">5 · Application</text>
+            <text x="344" y="290" class="dgm-label">one per (requisition, candidate)</text>
+            <text x="344" y="310" class="dgm-label">stage = sourced</text>
+            <text x="344" y="330" class="dgm-label">parse → match → screen advance it</text>
+
+            <rect x="12" y="240" width="280" height="120" rx="10" class="dgm-box"></rect>
+            <text x="26" y="264" class="dgm-title">6 · Provenance</text>
+            <text x="26" y="290" class="dgm-label">CandidateSource(channel, external_id)</text>
+            <text x="26" y="310" class="dgm-label">provenance {retrieved_at, broadened}</text>
+            <text x="26" y="330" class="dgm-label">cost per sourced profile</text>
+
+            <line x1="638" y1="300" x2="614" y2="300" class="dgm-line" marker-end="url(#srcArrow)"></line>
+            <line x1="320" y1="300" x2="296" y2="300" class="dgm-line" marker-end="url(#srcArrow)"></line>
+
+            <text x="16" y="400" class="dgm-label">A disabled or unconfigured connector never reaches step 2 — available_sources() removes it first.</text>
+          </svg>
+        </div>
+
+        <h2 id="contract">The SearchQuery / SearchResult contract</h2>
+        <p>
+          <code>hiring.integrations.ports</code> is the only place the domain learns that an outside
+          world exists. Adapters are swappable because nothing above them knows a vendor name.
+        </p>
+
+        <pre><code>@dataclass(slots=True)
+class SearchQuery:
+    requisition_id: str
+    titles: list[str] = field(default_factory=list)
+    must_skills: list[str] = field(default_factory=list)
+    nice_skills: list[str] = field(default_factory=list)
+    location: str = ""
+    min_experience: float = 0.0
+    max_experience: float = 30.0
+    domains: list[str] = field(default_factory=list)
+    limit: int = 25
+    boolean: str = ""
+    exclude_external_ids: set[str] = field(default_factory=set)
+
+@dataclass(slots=True)
+class SearchResult:
+    connector: str
+    profiles: list[ProfileDraft]
+    cost_usd: float = 0.0
+    took_ms: int = 0
+    truncated: bool = False
+    meta: dict[str, Any] = field(default_factory=dict)
+
+@runtime_checkable
+class SourceAdapter(Protocol):
+    key: str
+    def search(self, query: SearchQuery) -> SearchResult: ...
+    def health(self) -> dict[str, Any]: ...</code></pre>
+
+        <p>
+          <code>ProfileDraft</code> is the normalised candidate: <code>external_id</code>,
+          <code>full_name</code>, <code>email</code>, <code>phone</code>, <code>location</code>,
+          <code>current_title</code>, <code>current_employer</code>,
+          <code>total_experience</code>, <code>relevant_experience</code>,
+          <code>notice_days</code>, optional CTCs, <code>skills</code>, <code>domains</code>,
+          <code>education</code>, <code>resume_text</code>, <code>consent</code> and
+          <code>meta</code>. <code>external_id</code> and <code>email</code> are the two fields every
+          adapter must populate — sourcing effects without an email are rejected as a validation error.
+        </p>
+
+        <div class="tw"><table>
+          <thead><tr><th>Field</th><th>How adapters treat it</th></tr></thead>
+          <tbody>
+            <tr><td><code>requisition_id</code></td><td>Scopes the manual pool to the requisition's organisation. Probes use synthetic ids: <code>connector_test:&lt;key&gt;</code> and <code>connector_sync:&lt;key&gt;</code>.</td></tr>
+            <tr><td><code>must_skills</code></td><td>HN intersects with taxonomy-extracted skills; manual intersects with stored skills; LinkedIn ignores it and folds titles + skills into the <code>keywords</code> parameter.</td></tr>
+            <tr><td><code>nice_skills</code>, <code>domains</code>, <code>min/max_experience</code></td><td>Carried in the payload for partner APIs; HN and manual do not filter on them (matching scores them later).</td></tr>
+            <tr><td><code>boolean</code></td><td>Sent verbatim to partner gateways and used as LinkedIn <code>keywords</code>. Unused by HN and the CSV pool.</td></tr>
+            <tr><td><code>limit</code></td><td>Per-call ceiling. The agent caps it at 25 per connector even when the step budget is 40.</td></tr>
+            <tr><td><code>exclude_external_ids</code></td><td>Already-sourced ids. Manual hands back its internal pool row ids, so a re-run skips them.</td></tr>
+            <tr><td><code>meta</code> (result)</td><td>Per-vendor counters: <code>scanned</code>/<code>pages</code>/<code>skipped_no_email</code> on HN, <code>pool_entries</code> on CSV, <code>pages</code>/<code>total_available</code> on LinkedIn.</td></tr>
+            <tr><td><code>truncated</code></td><td>True when the adapter hit the caller's limit; the sync response appends “results were truncated by the connector limit”.</td></tr>
+          </tbody>
+        </table></div>
+
+        <p>
+          Two attributes sit outside the Protocol but are part of the registry's convention:
+          <code>configured: bool</code> and <code>missing: list[str]</code>. Live and sandbox adapters
+          expose them so <code>available_sources()</code> can exclude a half-configured vendor before a
+          run starts, and so <code>POST /sourcing/connectors/&#123;key&#125;/test</code> can explain
+          exactly which field is absent. <code>health()</code> must never raise: every adapter returns
+          <code>&#123;ok: false, reason: …&#125;</code> instead.
+        </p>
+
+        <h2 id="hn">Hacker News adapter, end to end</h2>
+        <p>
+          HN is the only channel that is live with zero setup. The monthly “Who wants to be hired?”
+          thread is a public list of people asking to be contacted about jobs, written in a stable
+          template, and Algolia exposes it as a read-only JSON API — no login, no paywall, no scraping.
+        </p>
+
+        <pre><code># 1 — find the current monthly thread (cached for one hour per adapter instance)
+GET https://hn.algolia.com/api/v1/search_by_date?query=Who+wants+to+be+hired&amp;tags=story&amp;hitsPerPage=20
+
+# 2 — read its comments, 100 per page, up to 5 pages (500 comments max per query)
+GET https://hn.algolia.com/api/v1/search?tags=comment,story_&lt;id&gt;&amp;hitsPerPage=100&amp;page=0</code></pre>
+
+        <ol class="steps">
+          <li><b>Pick the newest thread.</b> Keep hits whose title starts with
+            <code>ask hn: who wants to be hired</code>, take the largest <code>created_at_i</code>. No
+            candidate thread means a transient <code>StepError</code> — the run retries rather than
+            importing nothing silently.</li>
+          <li><b>Top-level comments only.</b> A hit is kept when <code>parent_id == story.id</code>.
+            Replies, questions and “me too” chatter are dropped before any parsing.</li>
+          <li><b>Parse the template.</b> Comment HTML is flattened (<code>&lt;p&gt;</code> becomes a
+            blank line, tags stripped, entities unescaped) and matched line by line against
+            <code>location:</code>, <code>remote:</code>, <code>willing to relocate:</code>,
+            <code>technologies:</code>, <code>résumé/cv:</code>, <code>email:</code>,
+            <code>looking for:</code> and the profile links. Continuation lines append to the current
+            field; a blank line closes it.</li>
+          <li><b>Demand a usable post.</b> An email must appear in the <code>email:</code> field or the
+            body, and the post must have a location or a technologies line — otherwise it is a reply
+            or chatter. Both misses increment <code>skipped_no_email</code>.</li>
+          <li><b>Filter obvious junk.</b> Emails at <code>example.com/.org/.net</code>,
+            <code>fbi.gov</code>, <code>cia.gov</code>, or from <code>tips</code>,
+            <code>abuse</code>, <code>postmaster</code>, <code>noreply</code>,
+            <code>no-reply</code> are dropped.</li>
+          <li><b>Map to a profile.</b> <code>external_id = hn_&lt;objectID&gt;</code>, name is the HN
+            author, the first short non-link line becomes the headline, experience is the largest
+            “N years” mention (default 5.0, capped at 40), skills come from the shared taxonomy, and
+            “remote: yes” appends <code>(remote)</code> to the location.</li>
+          <li><b>Record consent and provenance.</b> Every imported profile carries the block below.
+            <code>resume_text</code> is the comment body itself — there is no résumé file and no phone.</li>
+        </ol>
+
+        <pre><code>consent = {
+    "purpose": "recruitment",
+    "channel": "hackernews",
+    "basis": "public_post",
+    "source_url": f"https://news.ycombinator.com/item?id={object_id}",
+    "thread_url": story.url,
+}</code></pre>
+
+        <div class="tw"><table>
+          <thead><tr><th>Filter applied after mapping</th><th>Behaviour</th></tr></thead>
+          <tbody>
+            <tr><td>Must-have skills</td><td>Case-insensitive intersection with extracted skills; no overlap → skipped.</td></tr>
+            <tr><td><code>exclude_external_ids</code></td><td>Already-sourced HN comments are skipped before the limit is counted.</td></tr>
+            <tr><td><code>limit</code></td><td>Stops scanning as soon as the limit is met; the result is flagged <code>truncated</code>.</td></tr>
+            <tr><td>Cost</td><td>Always <code>0.0</code>. One story lookup plus up to five comment pages, 12 s timeout each.</td></tr>
+          </tbody>
+        </table></div>
+
+        <p>
+          Measured on this machine: the sourcing step that produced the screenshot below ran 25
+          profiles in <b>2.57 s</b> (analytics <code>agents[]</code>: <code>sourcing</code>, 1 step,
+          2573 ms, cost $0). No credentials, no spend.
+        </p>
+
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>HN is not a candidate database.</b> These are self-posted comments from people who asked
+            to be contacted, so the basis is <code>public_post</code> and the comment URL is the only
+            provenance. Honour opt-outs, do not enrich the profile from other sources without a lawful
+            basis, and expect the pool to turn over when the monthly thread changes.
+          </p>
+        </div>
+
+        <h2 id="csv">CSV pool: import pipeline and encrypted storage</h2>
+        <p>
+          There is no legitimate free API that returns candidate résumés — job boards publish jobs, not
+          people. Until partner access exists, the honest answer is to upload the export you already
+          have. The CSV pool is that path, and it is fully operational today.
+        </p>
+
+        <ol class="steps">
+          <li><b>Export from anywhere.</b> Naukri/LinkedIn exports, agency shortlists, referral sheets.
+            Headers: <code>name,email,phone,location,title,employer,experience,notice_days,skills,domains,resume_text</code>.</li>
+          <li><b>POST the rows.</b> <code>POST /api/v1/sourcing/pool/import</code> with
+            <code>&#123;"rows": [...]&#125;</code>; an optional top-level <code>source</code> label is
+            copied onto every row that lacks one.</li>
+          <li><b>Validate per row.</b> Email is mandatory and must match
+            <code>^[^@\s]+@[^@\s]+\.[^@\s]+$</code>. Duplicate emails inside one upload are rejected.
+            More than 5,000 rows is a 422. Up to 50 row errors come back in the response.</li>
+          <li><b>Upsert per organisation.</b> The key is <code>sha256(lower(email))</code>. An existing
+            row in the same org is updated in place, a new one is inserted. You get
+            <code>imported</code>, <code>updated</code>, <code>skipped</code>, <code>errors</code> and
+            the new <code>pool_size</code>.</li>
+          <li><b>Encrypt what identifies a person.</b> <code>email_enc</code> and
+            <code>phone_enc</code> go through <code>FieldCipher</code> — AES-GCM with a random nonce
+            when <code>cryptography</code> is installed, a keyed stream in the dev fallback — prefixed
+            <code>enc1:</code>. The plaintext hash is stored separately so lookups never need
+            decryption.</li>
+          <li><b>Serve to the agent.</b> <code>ManualPoolAdapter</code> calls
+            <code>TalentPoolService.drafts_for()</code>, which loads the 1,000 most recent rows for the
+            requisition's org (an unknown requisition id returns nothing), decrypts email and phone, and
+            tags each draft <code>consent.basis = recruiter_upload</code>.</li>
+        </ol>
+
+        <pre><code>POST /api/v1/sourcing/pool/import
+{
+  "source": "naukri_export_nov",
+  "rows": [
+    {"name": "Ananya Rao", "email": "ananya@example.net", "phone": "+91 98xxxxxx21",
+     "location": "Hyderabad", "title": "Senior Java Engineer", "employer": "Contoso",
+     "experience": 7.5, "notice_days": 45, "skills": "Java;Spring Boot;AWS",
+     "domains": "BFSI"}
+  ]
+}
+
+# → 200
+{
+  "imported": 1, "updated": 0, "skipped": 0, "errors": [], "pool_size": 1
+}</code></pre>
+
+        <div class="tw"><table>
+          <thead><tr><th>Column</th><th>Accepted keys</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>Name</td><td><code>full_name</code>, <code>name</code></td><td>Falls back to the email local part.</td></tr>
+            <tr><td>Email</td><td><code>email</code></td><td>Required, lowercased, hashed for dedupe, encrypted for storage.</td></tr>
+            <tr><td>Title / employer</td><td><code>current_title</code>, <code>title</code> / <code>current_employer</code>, <code>employer</code>, <code>company</code></td><td>Used in the synthesised résumé when none is supplied.</td></tr>
+            <tr><td>Experience / notice</td><td><code>total_experience</code>, <code>experience</code> / <code>notice_days</code>, <code>notice</code></td><td>Numeric; bad values fall back to <code>0</code> and <code>30</code> days.</td></tr>
+            <tr><td>Skills / domains</td><td><code>skills</code>, <code>domains</code>, <code>domain</code></td><td>Split on <code>;</code>, <code>,</code> or <code>|</code>, de-duplicated case-insensitively.</td></tr>
+            <tr><td>Résumé</td><td><code>resume_text</code>, <code>resume</code></td><td>If absent, a short text is composed from name, title, employer, years, skills and domains.</td></tr>
+            <tr><td>Source label</td><td><code>source</code></td><td>Truncated to 80 chars; defaults to <code>csv_upload</code>.</td></tr>
+          </tbody>
+        </table></div>
+
+        <p>
+          The adapter then applies the same two rules as HN: rows without an email are skipped
+          (<code>skipped_no_email</code> in <code>meta</code>), and must-have skills must intersect.
+          Imported rows are not candidates yet — a candidate row is created only when a requisition
+          sources the profile, which is why the same pool can feed every open role without duplicating
+          people.
+        </p>
+
+        <figure>
+          <div class="shot"><img src="../screenshots/manual-sourcing.png" alt="CSV upload banner showing three rows in the pool and the Manual CSV upload connector card"></div>
+          <figcaption>
+            The CSV entry point: file picker, the expected headers, and the live pool count (“3 in
+            pool”). The <code>Manual / CSV upload</code> card below shows the rows it serves and the
+            quota it uses.
+          </figcaption>
+        </figure>
+
+        <div class="callout bad">
+          <span class="ic">×</span>
+          <p>
+            <b>No erasure endpoint exists in this build.</b> There is no delete for pool rows or
+            candidates, and <code>privacy.erasure_requests</code> is off. <code>candidate_retention_days:
+            365</code> is configured but nothing enforces it yet. Do not put real candidate PII into a
+            shared or public demo database.
+          </p>
+        </div>
+
+        <h2 id="linkedin">LinkedIn: OAuth, readiness, failure semantics</h2>
+        <p>
+          LinkedIn candidate data is partner-only: the Talent/Recruiter APIs are enabled per
+          organisation under a commercial agreement. The adapter speaks that shape and nothing else —
+          no member login, no browser automation, no scraping. It is complete and shipped; it is
+          disabled only because this workspace has no credentials.
+        </p>
+
+        <figure>
+          <div class="shot"><img src="../screenshots/linkedin-wizard.png" alt="LinkedIn configuration wizard with mode live, partner-access warning, readiness checks, OAuth client id, masked client secret, version and base URL"></div>
+          <figcaption>
+            The three-step wizard (Access → Test → Activate). Readiness is shown before any network
+            call: client id, client secret, refresh token, base URL, api version, contact details and
+            partner tier. The secret field returns masked and stays masked.
+          </figcaption>
+        </figure>
+
+        <h3>Token handling</h3>
+        <ol class="steps">
+          <li><b>Stored access token wins.</b> If <code>access_token</code> is configured without a
+            refresh token, it is used as-is.</li>
+          <li><b>Refresh grant first.</b> With a refresh token, the provider posts
+            <code>grant_type=refresh_token</code> plus client id and secret to
+            <code>token_url</code> (default <code>https://www.linkedin.com/oauth/v2/accessToken</code>).</li>
+          <li><b>Client credentials as fallback.</b> Without a refresh token it posts
+            <code>grant_type=client_credentials</code>. If the app is not enabled for that grant, the
+            endpoint returns no <code>access_token</code> and the adapter raises a configuration error
+            telling you to confirm the grant type.</li>
+          <li><b>Cache, then refresh once.</b> Tokens are held under a lock until
+            <code>expires_in − 60 s</code> (60 s floor). A 401 during search rebuilds the provider and
+            retries the same page exactly once — no retry storm.</li>
+        </ol>
+
+        <pre><code>POST https://www.linkedin.com/oauth/v2/accessToken
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token&amp;refresh_token=***&amp;client_id=***&amp;client_secret=***
+
+GET {base_url}/v2/talentSearch?keywords=Java+Spring+Boot&amp;location=Hyderabad&amp;start=0&amp;count=25
+Authorization: Bearer ***
+X-Restli-Protocol-Version: 2.0.0
+LinkedIn-Version: 202601</code></pre>
+
+        <p>
+          Paging is <code>page_size = 25</code> (clamped to 50), <code>max_pages = 4</code>, timeout
+          12 s. The mapping accepts both LinkedIn's <code>&#123;"elements": [...]&#125;</code> envelope
+          and a plain <code>profiles</code> list, tolerates missing fields, derives experience from
+          position start/end months, and records <code>consent.basis = partner_license</code>. Cost is
+          <code>profiles × cost_per_profile</code>, charged to the run.
+        </p>
+
+        <h3>Readiness checklist</h3>
+        <p>
+          <code>GET /api/v1/sourcing/connectors/linkedin/readiness</code> is static — it never performs
+          a network call. Pass <code>?mode=live</code> to evaluate a mode you have not saved yet.
+        </p>
+        <div class="tw"><table>
+          <thead><tr><th>Check</th><th>Status rule</th><th>Detail shown</th></tr></thead>
+          <tbody>
+            <tr><td>client id</td><td>fail when empty</td><td>Issued with the LinkedIn developer app</td></tr>
+            <tr><td>client secret</td><td>fail when no stored secret</td><td>Stored encrypted; only last four shown</td></tr>
+            <tr><td>refresh token</td><td>warn when absent</td><td>Optional — client-credentials grant will be used</td></tr>
+            <tr><td>base url</td><td>pass</td><td><code>https://api.linkedin.com</code> unless overridden</td></tr>
+            <tr><td>api version</td><td>warn when unset</td><td>Defaults to <code>202601</code></td></tr>
+            <tr><td>contact details</td><td>always warn</td><td>Search omits email unless Contact Info is enabled</td></tr>
+            <tr><td>partner tier</td><td>always warn</td><td>Cannot be verified without credentials</td></tr>
+          </tbody>
+        </table></div>
+        <p>
+          <code>ready</code> is <code>no failures &amp;&amp; configured</code>. Warnings never block
+          activation; failures do. In <code>simulated</code> and <code>sandbox</code> modes the
+          checklist collapses to mode, fixtures (sandbox) and partner access, all passing.
+        </p>
+
+        <h3>Failure semantics</h3>
+        <div class="tw"><table>
+          <thead><tr><th>Condition</th><th>Class</th><th>What the operator sees</th></tr></thead>
+          <tbody>
+            <tr><td>Token endpoint 400/401/403</td><td>configuration</td><td>“token request rejected … check client_id/client_secret and Talent API access”</td></tr>
+            <tr><td>Token endpoint 429/5xx or unreachable</td><td>transient</td><td>Retried by the engine with backoff</td></tr>
+            <tr><td>Search 401 after one refresh</td><td>terminal</td><td>“search rejected (HTTP 401) — check search_path and api_version”</td></tr>
+            <tr><td>Search 403</td><td>configuration</td><td>App or member not enabled for Talent APIs / scopes</td></tr>
+            <tr><td>Search 429</td><td>transient</td><td>Carries <code>retry_after</code> from <code>Retry-After</code> when supplied</td></tr>
+            <tr><td>Search 5xx / timeout / transport error</td><td>transient</td><td>Safe to retry</td></tr>
+            <tr><td>Other 4xx</td><td>terminal</td><td>Check <code>search_path</code> and <code>api_version</code></td></tr>
+            <tr><td>Invalid JSON</td><td>terminal</td><td>Upstream contract changed — inspect the raw call</td></tr>
+          </tbody>
+        </table></div>
+        <p>
+          Through the connector endpoints these do not become HTTP 500s: <code>/test</code> returns
+          <code>ok: false</code> with the failing check, and <code>/sync</code> returns
+          <code>ok: false</code> with the message and sets <code>health</code> to
+          <code>unconfigured</code> or <code>error</code>. Only a direct adapter call inside a run
+          surfaces a <code>configuration_error</code> problem.
+        </p>
+
+        <div class="callout bad">
+          <span class="ic">×</span>
+          <p>
+            <b>The email problem is the real gate.</b> LinkedIn search results normally omit email, and
+            <code>require_email=True</code> means profiles without one are skipped and counted in
+            <code>skipped_no_email</code>. Profiles can still be scored, but outreach needs a reachable
+            address — enable Contact Info in the partner contract, or enrich through your ATS before
+            the engagement step. Do not expect a live LinkedIn sync to produce contactable candidates
+            without it.
+          </p>
+        </div>
+
+        <h2 id="quotas">Quotas, cost and budget</h2>
+        <p>
+          Each connector row carries <code>quota_per_day</code>, <code>used_today</code> and
+          <code>cost_per_profile</code>. <code>GET /sourcing/connectors</code> returns them per board
+          plus <code>estimated_spend_usd = Σ used_today × cost_per_profile</code>.
+        </p>
+
+        <div class="tw"><table>
+          <thead><tr><th>Connector</th><th>Default quota / day</th><th>Cost per profile</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>hn</td><td>1000</td><td>$0.00</td><td>Free public API; quota is a self-imposed ceiling, not a vendor limit.</td></tr>
+            <tr><td>manual</td><td>100000</td><td>$0.00</td><td>No network, no marginal cost.</td></tr>
+            <tr><td>linkedin</td><td>200</td><td>$1.10</td><td>Charged as <code>profiles × rate</code> per search; 30 profiles = $33.</td></tr>
+            <tr><td>naukri</td><td>500</td><td>$0.35</td><td>Contract rate; the adapter reports <code>cost_usd</code> from the vendor payload.</td></tr>
+            <tr><td>indeed</td><td>800</td><td>$0.15</td><td>Same contract mechanism.</td></tr>
+            <tr><td>internal</td><td>100000</td><td>$0.00</td><td>Your own ATS.</td></tr>
+            <tr><td>referrals</td><td>1000</td><td>$0.00</td><td>Simulated.</td></tr>
+          </tbody>
+        </table></div>
+
+        <p>
+          <code>used_today</code> increments in two places: a connector <code>POST /sync</code> adds the
+          number of profiles found, and the engine's <code>source_candidate</code> effect adds one per
+          sourced profile during a run. Both agent-driven and manual syncs therefore draw down the same
+          quota. A sync's per-call cap is
+          <code>min(sourcing.max_per_connector, 25)</code> profiles, further reduced by whatever daily
+          quota remains; at zero the call is refused with “daily quota exhausted” before any upstream
+          request.
+        </p>
+
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>Nothing resets the counter.</b> The exhausted-quota message says “resets tomorrow”, but
+            this build has no daily reset job — <code>used_today</code> only ever grows for an
+            organisation. Set <code>daily_quota</code> deliberately and rebuild the demo database when
+            you need a clean day. Treat the number as a lifetime meter with a daily-sounding name.
+          </p>
+        </div>
+
+        <p>
+          Cost also lands on the run that caused it. <code>SearchResult.cost_usd</code> flows through
+          the sourcing step's <code>usage_cost_usd</code> into <code>run.usage.cost_usd</code>, and the
+          engine compares that against <code>budget.max_cost_usd</code> — <code>25.0</code> from
+          <code>llm.budget_usd_per_run</code> by default. When usage reaches the budget the run is
+          parked as <code>paused_budget</code>, a <code>budget.exceeded</code> event is emitted, and
+          <code>POST /workflows/runs/&#123;id&#125;/resume-budget</code> raises the ceiling by $0.50 and
+          resumes. A 30-profile LinkedIn pull at $1.10 already exceeds the default: size
+          <code>cost_per_profile</code>, quota and budget together, not separately.
+        </p>
+
+        <figure>
+          <div class="shot"><img src="../screenshots/job-boards-live.png" alt="Connector grid with five boards connected, per-board daily quota, cost per profile, last sync and last test, and one live connector"></div>
+          <figcaption>
+            Where quota and spend are visible: daily quota used, cost per profile, last sync, last test
+            and access model per board. This capture is from a <em>simulated-first</em> walkthrough in
+            which Naukri was pointed at the local partner gateway — the default today is HN live plus
+            the CSV pool, with every partner board disabled.
+          </figcaption>
+        </figure>
+
+        <h2 id="compliance">Compliance guardrails</h2>
+        <ul>
+          <li><b>No scraping, ever.</b> Every adapter talks to a documented API: Algolia for HN, your
+            own database for CSV, a partner endpoint for the rest. There is no browser automation, no
+            headless session and no member login anywhere in <code>hiring.integrations</code>.</li>
+          <li><b>Fail closed.</b> A live connector without the documented credentials raises
+            <code>ConfigurationError</code> (<code>nothing is scraped</code> in the message) and is
+            removed from <code>available_sources()</code>, so it cannot silently degrade to fixtures.</li>
+          <li><b>Consent basis per channel, stored on the candidate.</b> <code>public_post</code> (HN),
+            <code>recruiter_upload</code> (CSV), <code>partner_license</code> (LinkedIn), always with
+            <code>purpose: recruitment</code>. HN additionally stores the comment and thread URLs.</li>
+          <li><b>Provenance per import.</b> <code>CandidateSource</code> records channel,
+            <code>external_id</code>, <code>&#123;retrieved_at, broadened&#125;</code> and cost, which is
+            what the requisition's sourcing mix and analytics <code>sources</code> count.</li>
+          <li><b>Secrets stay secret.</b> API keys, client secrets, refresh and access tokens are
+            encrypted with <code>security.field_key</code> and only ever returned as
+            <code>****last4</code>. Audit snapshots diff the masked form, so a key never enters the log.</li>
+          <li><b>Every configuration change is audited.</b> <code>connector.configured</code>,
+            <code>connector.toggled</code>, <code>connector.tested</code>,
+            <code>connector.synced</code> and <code>talent_pool.imported</code> land in
+            <code>audit_log</code> with actor, IP and before/after.</li>
+          <li><b>Tenant isolation.</b> Connector rows, pool entries and candidates are all keyed by
+            <code>org_id</code>; a cross-tenant id returns 404, never 403.</li>
+        </ul>
+        <p>
+          Known gaps: no DPDP/GDPR export or erasure endpoint, no retention purge job, and no per-vendor
+          rate-limit ledger beyond the daily quota. The
+          <a href="security.html">security &amp; compliance</a> chapter and the roadmap chapter of this
+          site track them.
+        </p>
+
+        <h2 id="operate">Runbook and troubleshooting</h2>
+        <ol class="steps">
+          <li><b>Read the catalog.</b> <code>GET /sourcing/catalog</code> — access model, capabilities
+            and exactly which fields a vendor needs.</li>
+          <li><b>Configure.</b> <code>PUT /sourcing/connectors/&#123;key&#125;</code> with mode,
+            credentials, quota and cost. Secrets are encrypted on write and the registry is updated in
+            place, so the running agent picks up the change without a restart.</li>
+          <li><b>Check readiness.</b> <code>GET …/readiness?mode=live</code> — static, no network.</li>
+          <li><b>Probe.</b> <code>POST …/test</code> — health call plus a 5-profile search, returning
+            <code>checks[]</code>, latency, <code>profiles_found</code> and a 3-name sample. It imports
+            nothing and does not touch <code>used_today</code>, but it does call the vendor (a paid
+            vendor may bill that query), stamp <code>last_test_at</code> and audit the attempt. Testing
+            does not require the connector to be enabled.</li>
+          <li><b>Activate.</b> <code>PATCH …/&#123;key&#125; &#123;"enabled": true&#125;</code>.</li>
+          <li><b>Sync or launch.</b> <code>POST …/sync</code> optionally with
+            <code>&#123;"requisition_id": "req_…"&#125;</code> to build the query from a real
+            requirement, or launch a requisition and let the agent use it.</li>
+        </ol>
+
+        <div class="tw"><table>
+          <thead><tr><th>Symptom</th><th>Cause and fix</th></tr></thead>
+          <tbody>
+            <tr><td><code>connector is disabled; enable it before testing or syncing</code></td><td>Sync requires an enabled row. PATCH <code>enabled: true</code>, or use <code>/test</code> which does not.</td></tr>
+            <tr><td><code>configuration is incomplete (missing base_url, api_key)</code></td><td>Live/sandbox mode without credentials. PUT the missing fields; nothing was called upstream.</td></tr>
+            <tr><td><code>vendor rejected the configured credentials (HTTP 401/403)</code></td><td>Rotate the key or confirm partner access for the account.</td></tr>
+            <tr><td><code>…/search was not found (HTTP 404)</code></td><td>Wrong <code>base_url</code>, or the contract does not enable search.</td></tr>
+            <tr><td><code>vendor temporarily unavailable (HTTP 429/5xx)</code></td><td>Transient. The sync message adds “safe to retry”; LinkedIn surfaces <code>Retry-After</code>.</td></tr>
+            <tr><td><code>daily quota exhausted (N profiles); resets tomorrow</code></td><td>See the quota caveat above — raise <code>daily_quota</code> or rebuild the database.</td></tr>
+            <tr><td><code>search returned no profiles</code></td><td>Transport is fine, the query is not: empty pool, off-season HN thread, or must-have skills that nobody matches.</td></tr>
+            <tr><td><code>linkedin: credentials incomplete</code></td><td>Add client id + secret, or an access token. No request was attempted.</td></tr>
+            <tr><td>Readiness says <code>ready: false</code> with no failures</td><td>Credential gate. Credential-free connectors (<code>hn</code>, <code>manual</code>) have no <code>base_url</code>/<code>api_key</code>, so the computed <code>configured</code> flag is false. Their checks all pass — trust <code>/test</code> instead.</td></tr>
+          </tbody>
+        </table></div>
+
+        <p>
+          The HTTP surface behind all of this — methods, paths, permissions, request and response
+          shapes — is on the <a href="api.html">API reference</a>.
+        </p>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

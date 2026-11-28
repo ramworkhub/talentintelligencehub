@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workflows &amp; lifecycle · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="workflows.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">Agentic system</div>
+        <h1>Workflows &amp; lifecycle</h1>
+        <p class="lede">
+          Four workflow keys, five versioned YAML files, one lifecycle: requirement to hired. Topology is
+          data, so a new stage is a definition change, and an in-flight run always keeps the version it
+          started on.
+        </p>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#definitions">Definitions and versioning</a>
+          <a href="#requisition">requisition_pipeline</a>
+          <a href="#screening">candidate_screening</a>
+          <a href="#outreach">candidate_outreach v1 and v2</a>
+          <a href="#offer">offer_pipeline</a>
+          <a href="#lifecycle">End-to-end lifecycle</a>
+          <a href="#gates">Gates and what a human sees</a>
+        </div>
+
+        <h2 id="definitions">Definitions and versioning</h2>
+        <p>
+          Definitions load from <code>config/workflows/*.yaml</code> into an immutable registry keyed by
+          <code>(key, version)</code>. A run stores both values and always resolves its definition by that
+          pair, so shipping v2 of a workflow cannot change work already in flight. Starting a run without an
+          explicit version resolves to the highest registered version.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:28%">File</th><th style="width:26%">Key / version</th><th>Purpose</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>requisition_pipeline.v1.yaml</code></td><td><code>requisition_pipeline</code> v1</td><td>Requirement → JD → sourcing → per-candidate screening → shortlist → outreach launch.</td></tr>
+            <tr><td><code>candidate_screening.v1.yaml</code></td><td><code>candidate_screening</code> v1</td><td>Child run per application: parse → match → screen.</td></tr>
+            <tr><td><code>candidate_outreach.v1.yaml</code></td><td><code>candidate_outreach</code> v1</td><td>Reply → classify → schedule → confirm. Ends at a scheduled interview.</td></tr>
+            <tr><td><code>candidate_outreach.v2.yaml</code></td><td><code>candidate_outreach</code> v2</td><td>Continues through feedback, hiring decision, offer approval and preboarding.</td></tr>
+            <tr><td><code>offer_pipeline.v1.yaml</code></td><td><code>offer_pipeline</code> v1</td><td>Standalone offer draft → compensation approval → release.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <figure>
+          <div class="shot"><img src="../screenshots/workflow-map.png" alt="Workflow map screen listing candidate outreach, candidate screening, offer pipeline and requisition pipeline cards with typed agent, gate and end nodes"></div>
+          <figcaption>The workflow map renders each definition from the registry: agent nodes, gate nodes, signals and end states, with the version badge on every card.</figcaption>
+        </figure>
+
+        <h2 id="requisition">requisition_pipeline</h2>
+        <p>
+          The top-level hiring run. It starts on a draft requisition, runs intake and JD drafting, and then
+          stops at the first human decision: the JD gate. Approval releases sourcing; rejection sends the
+          run back to intake with a new epoch.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:18%">Node</th><th style="width:9%">Type</th><th style="width:26%">Agent / approval</th><th>Edges</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>intake</code></td><td>agent</td><td><code>requirement_intake</code></td><td>→ <code>jd</code></td></tr>
+            <tr><td><code>jd</code></td><td>agent</td><td><code>jd_intelligence</code></td><td>→ <code>gate_jd</code></td></tr>
+            <tr><td><code>gate_jd</code></td><td>gate</td><td><code>jd_approval</code>, hiring_manager, 24 h</td><td>approve → <code>source</code>; reject → <code>intake</code></td></tr>
+            <tr><td><code>source</code></td><td>agent</td><td><code>sourcing</code></td><td>→ <code>fanout_candidates</code></td></tr>
+            <tr><td><code>fanout_candidates</code></td><td>fanout</td><td><code>over: effect_results.source_candidate</code>, child <code>candidate_screening</code>, key <code>application_id</code></td><td>waits → <code>join_candidates</code></td></tr>
+            <tr><td><code>join_candidates</code></td><td>join</td><td>declares a 30 min timeout</td><td>complete → <code>shortlist</code>; timeout → <code>shortlist</code></td></tr>
+            <tr><td><code>shortlist</code></td><td>agent</td><td><code>shortlist</code></td><td>→ <code>gate_shortlist</code></td></tr>
+            <tr><td><code>gate_shortlist</code></td><td>gate</td><td><code>shortlist_approval</code>, recruiter, 48 h, selection required</td><td>approve → <code>outreach_draft</code>; reject → <code>end_cancelled</code></td></tr>
+            <tr><td><code>outreach_draft</code></td><td>agent</td><td><code>candidate_engagement</code> (draft mode)</td><td>→ <code>gate_outreach</code></td></tr>
+            <tr><td><code>gate_outreach</code></td><td>gate</td><td><code>outreach_approval</code>, recruiter, 24 h, skippable by <code>agents.auto_outreach</code></td><td>approve → <code>outreach_send</code>; reject → <code>end_cancelled</code></td></tr>
+            <tr><td><code>outreach_send</code></td><td>agent</td><td><code>candidate_engagement</code> (send mode)</td><td>→ <code>launch_outreach</code></td></tr>
+            <tr><td><code>launch_outreach</code></td><td>fanout</td><td><code>over: approved_application_ids</code>, child <code>candidate_outreach</code>, <code>wait: false</code></td><td>→ <code>end</code></td></tr>
+            <tr><td><code>end</code> / <code>end_cancelled</code></td><td>end</td><td>outcome completed / cancelled</td><td>—</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <figure>
+          <div class="shot"><img src="../screenshots/pipeline.png" alt="Requisition pipeline screen with stage tiles, a gate_shortlist waiting approval badge, and screened candidates with scores and review chips"></div>
+          <figcaption>A live requisition parked at <code>gate_shortlist</code>: 29 sourced, 26 screened, zero shortlisted until a recruiter approves a selection. Scores and matched skills are visible on each card.</figcaption>
+        </figure>
+
+        <h2 id="screening">candidate_screening</h2>
+        <p>
+          The fan-out child definition. It is deliberately short: parsing produces the evidence, matching
+          scores it, screening applies the knockouts. There is no gate and no external effect beyond the
+          database, so a child can run to completion without a human. Its terminal stage is what the
+          shortlist later reads.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:18%">Node</th><th style="width:9%">Type</th><th style="width:26%">Agent</th><th>Edges</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>parse</code></td><td>agent</td><td><code>resume_parsing</code></td><td>→ <code>match</code></td></tr>
+            <tr><td><code>match</code></td><td>agent</td><td><code>matching</code></td><td>→ <code>screen</code></td></tr>
+            <tr><td><code>screen</code></td><td>agent</td><td><code>screening</code></td><td>→ <code>end</code></td></tr>
+            <tr><td><code>end</code></td><td>end</td><td>outcome completed</td><td>—</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>
+          Each node writes one effect: <code>record_parse</code> stores the parsed profile and advances a
+          sourced application to <code>parsed</code>; <code>record_match</code> stores the score and
+          breakdown and advances to <code>matched</code>; <code>record_screening</code> stores flags and
+          advances to <code>screened</code> or <code>rejected</code>. Because the run is a child, its
+          failure is visible on the parent's child list but does not by itself fail the requisition run.
+        </p>
+
+        <h2 id="outreach">candidate_outreach v1 and v2</h2>
+        <p>
+          The conversation workflow starts as a fire-and-forget child of the requisition run, one per
+          contacted application. Both versions open the same way: wait for a reply, classify it, and
+          schedule an interview if the candidate is interested or negotiating.
+        </p>
+
+        <h3>v1 — schedule and stop</h3>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:18%">Node</th><th style="width:9%">Type</th><th style="width:30%">Agent / approval</th><th>Edges</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>await_reply</code></td><td>signal</td><td><code>candidate_reply</code>, 4,320 min</td><td>signal → <code>classify</code>; timeout → <code>end_no_response</code></td></tr>
+            <tr><td><code>classify</code></td><td>agent</td><td><code>response_classifier</code></td><td>→ <code>route_intent</code></td></tr>
+            <tr><td><code>route_intent</code></td><td>router</td><td><code>steps.classify.intent</code></td><td>interested or negotiating → <code>schedule</code>; default → <code>end_declined</code></td></tr>
+            <tr><td><code>schedule</code></td><td>agent</td><td><code>interview_scheduling</code></td><td>→ <code>gate_confirm</code></td></tr>
+            <tr><td><code>gate_confirm</code></td><td>gate</td><td><code>interview_confirm</code>, recruiter, 12 h</td><td>approve → <code>end_scheduled</code>; reject → <code>end_declined</code></td></tr>
+            <tr><td><code>end_scheduled</code></td><td>end</td><td>outcome completed</td><td>—</td></tr>
+            <tr><td><code>end_declined</code> / <code>end_no_response</code></td><td>end</td><td>outcome cancelled / expired</td><td>—</td></tr>
+          </tbody>
+        </table>
+        </div>
+
+        <h3>v2 — conversation to hire</h3>
+        <p>
+          v2 keeps the same prefix and replaces the v1 terminal node with a feedback wait, a hiring
+          decision, an offer draft, a compensation approval and preboarding.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:18%">Node</th><th style="width:9%">Type</th><th style="width:30%">Agent / approval</th><th>Edges</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>await_reply</code></td><td>signal</td><td><code>candidate_reply</code>, 4,320 min</td><td>signal → <code>classify</code>; timeout → <code>end_no_response</code></td></tr>
+            <tr><td><code>classify</code></td><td>agent</td><td><code>response_classifier</code></td><td>→ <code>route_intent</code></td></tr>
+            <tr><td><code>route_intent</code></td><td>router</td><td><code>steps.classify.intent</code></td><td>interested or negotiating → <code>schedule</code>; default → <code>end_declined</code></td></tr>
+            <tr><td><code>schedule</code></td><td>agent</td><td><code>interview_scheduling</code></td><td>→ <code>gate_confirm</code></td></tr>
+            <tr><td><code>gate_confirm</code></td><td>gate</td><td><code>interview_confirm</code>, recruiter, 12 h</td><td>approve → <code>await_feedback</code>; reject → <code>end_declined</code></td></tr>
+            <tr><td><code>await_feedback</code></td><td>signal</td><td><code>interview_feedback</code>, 4,320 min</td><td>signal → <code>summarize</code>; timeout → <code>end_no_feedback</code></td></tr>
+            <tr><td><code>summarize</code></td><td>agent</td><td><code>interview_intelligence</code></td><td>→ <code>gate_decision</code></td></tr>
+            <tr><td><code>gate_decision</code></td><td>gate</td><td><code>hiring_decision</code>, hiring_manager, 48 h</td><td>approve → <code>draft_offer</code>; reject → <code>end_rejected</code></td></tr>
+            <tr><td><code>draft_offer</code></td><td>agent</td><td><code>offer_management</code></td><td>→ <code>gate_comp</code></td></tr>
+            <tr><td><code>gate_comp</code></td><td>gate</td><td><code>offer_approval</code>, ta_lead, 48 h</td><td>approve → <code>preboard</code>; reject → <code>end_offer_declined</code></td></tr>
+            <tr><td><code>preboard</code></td><td>agent</td><td><code>preboarding</code></td><td>→ <code>end_hired</code></td></tr>
+            <tr><td><code>end_hired</code></td><td>end</td><td>outcome completed</td><td>—</td></tr>
+            <tr><td><code>end_rejected</code> / <code>end_offer_declined</code> / <code>end_declined</code></td><td>end</td><td>outcome cancelled</td><td>—</td></tr>
+            <tr><td><code>end_no_response</code> / <code>end_no_feedback</code></td><td>end</td><td>outcome expired</td><td>—</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            <b>Which version runs.</b> The requisition fan-out names <code>candidate_outreach</code> without a
+            version, so new children resolve to v2. Runs created while v1 was current keep v1 and still end at
+            a scheduled interview. Both definitions remain loaded; removing v1 would break those pinned runs.
+          </p>
+        </div>
+
+        <h2 id="offer">offer_pipeline</h2>
+        <p>
+          A standalone path for offers started from an application rather than through the full conversation
+          workflow. It exists so a recruiter can draft and approve compensation without re-running sourcing,
+          screening or outreach. The approval is the same <code>offer_approval</code> kind and the same role
+          set; release is still impossible without a human decision.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:18%">Node</th><th style="width:9%">Type</th><th style="width:30%">Agent / approval</th><th>Edges</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>draft</code></td><td>agent</td><td><code>offer_management</code></td><td>→ <code>gate_comp</code></td></tr>
+            <tr><td><code>gate_comp</code></td><td>gate</td><td><code>offer_approval</code>, ta_lead, 48 h</td><td>approve → <code>end_released</code>; reject → <code>end_declined</code></td></tr>
+            <tr><td><code>end_released</code></td><td>end</td><td>outcome completed</td><td>—</td></tr>
+            <tr><td><code>end_declined</code></td><td>end</td><td>outcome cancelled</td><td>—</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>
+          Approval marks the offer released, emails the letter and applies the headcount check. Rejection
+          sets the offer to <code>withdrawn</code>; the application stays at its current stage for a human to
+          decide what happens next.
+        </p>
+
+        <h2 id="lifecycle">End-to-end lifecycle</h2>
+        <p>
+          Read the diagram as a snake: left to right on the first row, right to left on the second, left to
+          right again on the third. Gate chips are the only points where the flow waits for a person.
+        </p>
+
+        <div class="diagram">
+          <svg style="min-width:640px" viewBox="0 0 940 330" role="img" aria-label="Lifecycle from requirement to hired: requisition run, application screening, outreach conversation, interview, hiring decision, offer approval and preboarding.">
+            <defs>
+              <marker id="arw-life" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0 0 L8 4 L0 8 z" class="dgm-arrow"></path>
+              </marker>
+            </defs>
+
+            <text x="8" y="16" class="dgm-label">REQUISITION RUN</text>
+
+            <rect x="8" y="28" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="60" y="54" text-anchor="middle" class="dgm-title">requirement</text>
+
+            <rect x="122" y="28" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="174" y="54" text-anchor="middle" class="dgm-title">intake</text>
+
+            <rect x="236" y="28" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="288" y="54" text-anchor="middle" class="dgm-title">JD draft</text>
+
+            <rect x="350" y="28" width="104" height="44" rx="8" class="dgm-accent"></rect>
+            <text x="402" y="45" text-anchor="middle" class="dgm-label">◆ GATE · 24 h</text>
+            <text x="402" y="61" text-anchor="middle" class="dgm-title">JD approval</text>
+
+            <rect x="464" y="28" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="516" y="54" text-anchor="middle" class="dgm-title">sourcing</text>
+
+            <rect x="578" y="28" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="630" y="45" text-anchor="middle" class="dgm-title">screen child</text>
+            <text x="630" y="61" text-anchor="middle" class="dgm-label">parse · match · screen</text>
+
+            <rect x="692" y="28" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="744" y="54" text-anchor="middle" class="dgm-title">shortlist</text>
+
+            <rect x="806" y="28" width="104" height="44" rx="8" class="dgm-accent"></rect>
+            <text x="858" y="45" text-anchor="middle" class="dgm-label">◆ GATE · 48 h</text>
+            <text x="858" y="61" text-anchor="middle" class="dgm-title">shortlist</text>
+
+            <line x1="112" y1="50" x2="120" y2="50" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="226" y1="50" x2="234" y2="50" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="340" y1="50" x2="348" y2="50" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="454" y1="50" x2="462" y2="50" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="568" y1="50" x2="576" y2="50" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="682" y1="50" x2="690" y2="50" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="796" y1="50" x2="804" y2="50" class="dgm-line" marker-end="url(#arw-life)"></line>
+
+            <line x1="858" y1="72" x2="858" y2="132" class="dgm-line" marker-end="url(#arw-life)"></line>
+
+            <text x="660" y="122" class="dgm-label">CANDIDATE CONVERSATION</text>
+
+            <rect x="806" y="134" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="858" y="160" text-anchor="middle" class="dgm-title">drafts</text>
+
+            <rect x="692" y="134" width="104" height="44" rx="8" class="dgm-accent"></rect>
+            <text x="744" y="151" text-anchor="middle" class="dgm-label">◆ GATE · 24 h</text>
+            <text x="744" y="167" text-anchor="middle" class="dgm-title">outreach</text>
+
+            <rect x="578" y="134" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="630" y="160" text-anchor="middle" class="dgm-title">send</text>
+
+            <rect x="464" y="134" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="516" y="151" text-anchor="middle" class="dgm-title">reply</text>
+            <text x="516" y="167" text-anchor="middle" class="dgm-label">signal · 72 h</text>
+
+            <rect x="350" y="134" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="402" y="160" text-anchor="middle" class="dgm-title">classify</text>
+
+            <rect x="236" y="134" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="288" y="160" text-anchor="middle" class="dgm-title">schedule</text>
+
+            <rect x="122" y="134" width="104" height="44" rx="8" class="dgm-accent"></rect>
+            <text x="174" y="151" text-anchor="middle" class="dgm-label">◆ GATE · 12 h</text>
+            <text x="174" y="167" text-anchor="middle" class="dgm-title">confirm</text>
+
+            <rect x="8" y="134" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="60" y="160" text-anchor="middle" class="dgm-title">interview</text>
+
+            <line x1="806" y1="156" x2="798" y2="156" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="692" y1="156" x2="684" y2="156" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="578" y1="156" x2="570" y2="156" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="464" y1="156" x2="456" y2="156" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="350" y1="156" x2="342" y2="156" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="236" y1="156" x2="228" y2="156" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="122" y1="156" x2="114" y2="156" class="dgm-line" marker-end="url(#arw-life)"></line>
+
+            <line x1="60" y1="178" x2="60" y2="242" class="dgm-line" marker-end="url(#arw-life)"></line>
+
+            <text x="120" y="234" class="dgm-label">DECISION, OFFER AND HIRE</text>
+
+            <rect x="8" y="246" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="60" y="263" text-anchor="middle" class="dgm-title">feedback</text>
+            <text x="60" y="279" text-anchor="middle" class="dgm-label">signal · 72 h</text>
+
+            <rect x="122" y="246" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="174" y="272" text-anchor="middle" class="dgm-title">summarise</text>
+
+            <rect x="236" y="246" width="104" height="44" rx="8" class="dgm-accent"></rect>
+            <text x="288" y="263" text-anchor="middle" class="dgm-label">◆ GATE · 48 h</text>
+            <text x="288" y="279" text-anchor="middle" class="dgm-title">hiring</text>
+
+            <rect x="350" y="246" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="402" y="272" text-anchor="middle" class="dgm-title">offer draft</text>
+
+            <rect x="464" y="246" width="104" height="44" rx="8" class="dgm-accent"></rect>
+            <text x="516" y="263" text-anchor="middle" class="dgm-label">◆ GATE · 48 h</text>
+            <text x="516" y="279" text-anchor="middle" class="dgm-title">compensation</text>
+
+            <rect x="578" y="246" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="630" y="272" text-anchor="middle" class="dgm-title">release</text>
+
+            <rect x="692" y="246" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="744" y="272" text-anchor="middle" class="dgm-title">preboard</text>
+
+            <rect x="806" y="246" width="104" height="44" rx="8" class="dgm-box"></rect>
+            <text x="858" y="272" text-anchor="middle" class="dgm-title">hired</text>
+
+            <line x1="112" y1="268" x2="120" y2="268" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="226" y1="268" x2="234" y2="268" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="340" y1="268" x2="348" y2="268" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="454" y1="268" x2="462" y2="268" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="568" y1="268" x2="576" y2="268" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="682" y1="268" x2="690" y2="268" class="dgm-line" marker-end="url(#arw-life)"></line>
+            <line x1="796" y1="268" x2="804" y2="268" class="dgm-line" marker-end="url(#arw-life)"></line>
+          </svg>
+        </div>
+        <p>
+          The requirement row ends when the shortlist is approved; the application conversation then runs
+          independently. A run can stop at any gate: a rejected shortlist cancels the requisition run,
+          a rejected outreach batch cancels it too, and a declined conversation ends as
+          <code>cancelled</code> or <code>expired</code>. Within these definitions, the only path to
+          <code>hired</code> is through the compensation gate and the preboarding agent.
+        </p>
+
+        <h2 id="gates">Gates and what a human sees</h2>
+        <p>
+          Six approval kinds are used across the definitions. Each gate nominates a default role and an SLA;
+          the decision check accepts the wider set from <code>APPROVAL_ROLES</code> — hiring_manager or
+          ta_lead for JD, hiring and offer gates, recruiter or ta_lead for shortlist, outreach and interview
+          gates — and a platform admin can decide any of them. The SLA is when the scheduler escalates,
+          never when it auto-approves. Every decision records actor, note and the payload that was approved.
+        </p>
+        <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th style="width:16%">Gate</th><th style="width:14%">Role / SLA</th><th style="width:34%">What the reviewer sees</th><th>What the decision does</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>jd_approval</code></td><td>hiring_manager<br>24 h</td>
+              <td>Drafted JD (summary, responsibilities, experience band, must/nice) and the criteria block, including the Boolean string and screening questions.</td>
+              <td>Approve releases sourcing. Reject returns to intake with a new epoch and a fresh gate.</td>
+            </tr>
+            <tr>
+              <td><code>shortlist_approval</code></td><td>recruiter<br>48 h</td>
+              <td>Ranked candidates with score, recommendation, matched skills, gaps and summary; selection is mandatory and limited to the proposed list.</td>
+              <td>Selected applications become <code>shortlisted</code> and <code>approved</code>; the ids feed the outreach fan-out.</td>
+            </tr>
+            <tr>
+              <td><code>outreach_approval</code></td><td>recruiter<br>24 h</td>
+              <td>One draft per candidate: subject, body, channel. The body includes matched skills and the four standard screening asks (current CTC, expected CTC, notice, availability).</td>
+              <td>Approve sends every draft; reject cancels the requisition run.</td>
+            </tr>
+            <tr>
+              <td><code>interview_confirm</code></td><td>recruiter<br>12 h</td>
+              <td>The proposed slot, alternatives, interviewer ids and the candidate; the slot is pre-booked as a proposed interview.</td>
+              <td>Approve creates the calendar event, marks the interview scheduled and emails the candidate.</td>
+            </tr>
+            <tr>
+              <td><code>hiring_decision</code></td><td>hiring_manager<br>48 h</td>
+              <td>Candidate snapshot, requisition title and the panel scorecard: average, per-criterion bars, strengths, concerns and notes.</td>
+              <td>Approve advances to offer drafting; reject ends the conversation run as cancelled.</td>
+            </tr>
+            <tr>
+              <td><code>offer_approval</code></td><td>ta_lead<br>48 h</td>
+              <td>CTC, fixed/variable breakup and the full offer letter, including the proposed joining date.</td>
+              <td>Approve releases the offer and emails the letter; reject withdraws it. Headcount is checked first.</td>
+            </tr>
+          </tbody>
+        </table>
+        </div>
+        <figure>
+          <div class="shot"><img src="../screenshots/hiring-decision.png" alt="Hiring decision approval card showing candidate summary, 4/5, 4/5 and 5/5 score bars, strengths and concerns, note field, Reject and Approve buttons"></div>
+          <figcaption>The <code>hiring_decision</code> gate as the reviewer sees it: candidate, recommendation, three score bars, strengths/concerns, a decision note and two irreversible buttons.</figcaption>
+        </figure>
+        <p>
+          Two behaviours are worth calling out to operators. First, a gate can be skipped only when the
+          definition declares <code>skip_when_flag</code>; today that is <code>gate_outreach</code> with
+          <code>agents.auto_outreach</code>, which ships disabled. Second, an approval's stored payload is
+          re-hashed at decision time; if it drifted from the hash captured when the gate was raised, the
+          decision is refused with a conflict and a new approval must be requested.
+        </p>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

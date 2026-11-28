@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deployment &amp; operations · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="deployment.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">Operations</div>
+        <h1>Deployment &amp; operations</h1>
+        <p class="lede">
+          TalentOrigin runs two ways today: locally as an API process plus a Vite dev server, or on
+          Streamlit Community Cloud as a single Streamlit process that boots the API in a background
+          thread. Neither is a production deployment. This page gives the exact commands for both,
+          the secrets they need, and the gap list between the current build and something you would
+          put real candidate data into.
+        </p>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#local">Local development</a>
+          <a href="#cli">CLI and URLs</a>
+          <a href="#cloud">Streamlit Community Cloud</a>
+          <a href="#secrets">Secrets and environment</a>
+          <a href="#gaps">Production gaps</a>
+          <a href="#readiness">Readiness checklist</a>
+          <a href="#day2">Day-2 operations</a>
+        </div>
+
+        <div class="diagram">
+          <svg viewBox="0 0 900 430" role="img" aria-label="Two deployment topologies: local development with Vite, API and a database file; Streamlit Cloud with one process and an ephemeral SQLite file">
+            <defs>
+              <marker id="dep-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="dgm-arrow"></path>
+              </marker>
+            </defs>
+
+            <rect x="16" y="16" width="868" height="182" rx="12" class="dgm-box" stroke-dasharray="5 5"></rect>
+            <text x="34" y="42" class="dgm-title">Local development — two terminals, one machine</text>
+
+            <rect x="40" y="64" width="180" height="82" rx="9" class="dgm-box"></rect>
+            <text x="130" y="90" text-anchor="middle" class="dgm-title">Vite :5173</text>
+            <text x="130" y="108" text-anchor="middle" class="dgm-label">React SPA (npm run dev)</text>
+            <text x="130" y="124" text-anchor="middle" class="dgm-label">proxies /api → :8010</text>
+
+            <rect x="280" y="58" width="210" height="94" rx="9" class="dgm-accent"></rect>
+            <text x="385" y="84" text-anchor="middle" class="dgm-title">uvicorn :8010</text>
+            <text x="385" y="102" text-anchor="middle" class="dgm-label">FastAPI + scheduler threads</text>
+            <text x="385" y="118" text-anchor="middle" class="dgm-label">create_all + seed when env=dev</text>
+            <text x="385" y="134" text-anchor="middle" class="dgm-label">/docs · /healthz · /metrics</text>
+
+            <rect x="560" y="64" width="190" height="82" rx="9" class="dgm-box"></rect>
+            <text x="655" y="90" text-anchor="middle" class="dgm-title">SQLite</text>
+            <text x="655" y="108" text-anchor="middle" class="dgm-label">var/hiring.db · WAL</text>
+            <text x="655" y="124" text-anchor="middle" class="dgm-label">survives restarts</text>
+
+            <path d="M220,102 L280,102" class="dgm-line" marker-end="url(#dep-arrow)"></path>
+            <text x="226" y="94" class="dgm-label">proxy</text>
+            <path d="M490,102 L560,102" class="dgm-line" marker-end="url(#dep-arrow)"></path>
+
+            <text x="40" y="176" class="dgm-label">Scripts: scripts/setup.sh (one-off) · scripts/dev.sh (API + UI) · hiring.cli reset / simulate / serve</text>
+
+            <rect x="16" y="214" width="868" height="200" rx="12" class="dgm-box" stroke-dasharray="5 5"></rect>
+            <text x="34" y="240" class="dgm-title">Streamlit Community Cloud — one process per app</text>
+
+            <rect x="40" y="262" width="170" height="82" rx="9" class="dgm-box"></rect>
+            <text x="125" y="288" text-anchor="middle" class="dgm-title">Public URL</text>
+            <text x="125" y="306" text-anchor="middle" class="dgm-label">share.streamlit.io</text>
+            <text x="125" y="322" text-anchor="middle" class="dgm-label">no network restriction</text>
+
+            <rect x="250" y="256" width="190" height="94" rx="9" class="dgm-box"></rect>
+            <text x="345" y="282" text-anchor="middle" class="dgm-title">Streamlit :8501</text>
+            <text x="345" y="300" text-anchor="middle" class="dgm-label">streamlit_app.py · 6 pages</text>
+            <text x="345" y="316" text-anchor="middle" class="dgm-label">session state holds the JWT</text>
+            <text x="345" y="332" text-anchor="middle" class="dgm-label">auto-login with demo credentials</text>
+
+            <rect x="480" y="256" width="190" height="94" rx="9" class="dgm-accent"></rect>
+            <text x="575" y="282" text-anchor="middle" class="dgm-title">uvicorn :8765</text>
+            <text x="575" y="300" text-anchor="middle" class="dgm-label">daemon thread, loopback only</text>
+            <text x="575" y="316" text-anchor="middle" class="dgm-label">same create_app(), scheduler on</text>
+            <text x="575" y="332" text-anchor="middle" class="dgm-label">cached once per server process</text>
+
+            <rect x="710" y="262" width="150" height="82" rx="9" class="dgm-box"></rect>
+            <text x="785" y="288" text-anchor="middle" class="dgm-title">SQLite</text>
+            <text x="785" y="306" text-anchor="middle" class="dgm-label">/tmp/talentorigin-</text>
+            <text x="785" y="322" text-anchor="middle" class="dgm-label">streamlit.db · wiped</text>
+
+            <path d="M210,303 L250,303" class="dgm-line" marker-end="url(#dep-arrow)"></path>
+            <path d="M440,303 L480,303" class="dgm-line" marker-end="url(#dep-arrow)"></path>
+            <text x="444" y="295" class="dgm-label">httpx</text>
+            <path d="M670,303 L710,303" class="dgm-line" marker-end="url(#dep-arrow)"></path>
+
+            <text x="40" y="386" class="dgm-label">Secrets: SECURITY_JWT_SECRET · SECURITY_FIELD_KEY · DEMO_EMAIL · DEMO_PASSWORD · optional DATABASE_URL</text>
+            <text x="40" y="404" class="dgm-label">Filesystem is ephemeral: every reboot or redeploy reseeds the demo workspace.</text>
+          </svg>
+        </div>
+
+        <h2 id="local">Local development</h2>
+        <p>
+          Requirements: Python 3.12 or newer, Node with npm (Vite 7 needs Node 20.19+ or 22.12+), and a
+          bash shell. On Windows the repository is developed in git-bash, so the commands below use the
+          <code>.venv/Scripts/</code> layout; on Linux and macOS substitute <code>.venv/bin/</code>.
+        </p>
+
+        <pre><code># 1. environment + backend (editable install with dev extras)
+python3 -m venv .venv
+.venv/Scripts/python.exe -m pip install -e "backend[dev]"
+
+# 2. schema + demo tenant (Acme, plus Globex for isolation)
+cd backend
+PYTHONPATH=src ../.venv/Scripts/python.exe -m hiring.cli reset
+
+# 3. optional: run a full requirement → offer scenario headless and print the summary
+PYTHONPATH=src ../.venv/Scripts/python.exe -m hiring.cli simulate
+
+# 4. API + scheduler on http://localhost:8010 (OpenAPI at /docs)
+PYTHONPATH=src ../.venv/Scripts/python.exe -m hiring.cli serve
+
+# 5. in a second terminal: the React app on http://localhost:5173
+cd ../frontend && npm install && npm run dev</code></pre>
+
+        <p>
+          <code>scripts/setup.sh</code> performs steps 1–2 including <code>npm install</code>;
+          <code>scripts/dev.sh</code> starts the API on 8010 in the background and then runs the Vite
+          dev server in the foreground.
+        </p>
+
+        <table>
+          <thead><tr><th>URL</th><th>What it is</th></tr></thead>
+          <tbody>
+            <tr><td><code>http://localhost:5173</code></td><td>React SPA — the full product UI (dashboard, pipeline, approvals, sourcing, runs, admin)</td></tr>
+            <tr><td><code>http://localhost:8010/api/v1</code></td><td>API base path; all application endpoints live under it</td></tr>
+            <tr><td><code>http://localhost:8010/docs</code></td><td>FastAPI-generated OpenAPI UI</td></tr>
+            <tr><td><code>http://localhost:8010/healthz</code> · <code>/readyz</code></td><td>Liveness (always 200) and readiness (pings the database)</td></tr>
+            <tr><td><code>http://localhost:8010/metrics</code></td><td>Two Prometheus series: <code>hiring_applications_total</code> and <code>hiring_runs_total{status=…}</code></td></tr>
+            <tr><td><code>http://localhost:8020</code></td><td>Optional partner test double (<code>tools/partner_gateway.py</code>) for exercising the live connector path</td></tr>
+          </tbody>
+        </table>
+
+        <p>
+          Sign in with the seeded account — <code>ramworkhub@gmail.com</code> / <code>password</code>
+          (Ramkee Pothula, Talent Acquisition Leader). It holds all six roles, so one login can clear
+          every approval gate. Role checks still run server-side.
+        </p>
+
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b><code>reset</code> destroys data.</b> It calls <code>drop_all()</code>, recreates the
+            schema and reseeds. There is no confirmation prompt and no migration path back. Use
+            <code>init-db</code> (create only) or <code>seed</code> (create + seed, idempotent) when you
+            want to keep existing rows.
+          </p>
+        </div>
+
+        <h2 id="cli">CLI and URLs</h2>
+        <table>
+          <thead><tr><th>Command</th><th>Does</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td><code>hiring.cli init-db</code></td><td>Creates all tables</td><td><code>Base.metadata.create_all()</code>; no migrations</td></tr>
+            <tr><td><code>hiring.cli seed</code></td><td>Seeds the demo tenant if empty</td><td>Prints the login; returns <code>already_seeded</code> otherwise</td></tr>
+            <tr><td><code>hiring.cli reset</code></td><td>Drop → create → seed</td><td>Destructive</td></tr>
+            <tr><td><code>hiring.cli serve</code></td><td>uvicorn on <code>0.0.0.0:8010</code></td><td><code>--host</code>, <code>--port</code>, <code>--reload</code>; starts the scheduler via lifespan</td></tr>
+            <tr><td><code>hiring.cli worker</code></td><td>Scheduler only, no HTTP</td><td>For a split worker process; shares the same database file</td></tr>
+            <tr><td><code>hiring.cli simulate</code></td><td>Headless requirement → offer scenario</td><td><code>--org org_acme --requisition req_java_bfsi --shortlist 3</code></td></tr>
+            <tr><td><code>hiring.cli check</code></td><td>Prints every run with status and current node</td><td>Fastest way to see whether the scheduler is progressing</td></tr>
+          </tbody>
+        </table>
+
+        <p>
+          To rehearse the live partner path without a vendor contract, start the gateway in one shell
+          and drive the lifecycle with the check script:
+        </p>
+        <pre><code># terminal 1 — local implementation of the partner contract
+cd backend && PYTHONPATH=src ../.venv/Scripts/python.exe ../tools/partner_gateway.py
+
+# terminal 2 — API, then a scripted hire through the live connector
+cd backend && PYTHONPATH=src ../.venv/Scripts/python.exe -m hiring.cli serve --port 8010
+PYTHONPATH=src ../.venv/Scripts/python.exe ../tools/live_lifecycle_check.py</code></pre>
+
+        <h2 id="cloud">Streamlit Community Cloud</h2>
+        <p>
+          The React SPA cannot be built or served on Streamlit Cloud, so <code>streamlit_app.py</code>
+          is a second front end over the same API. It calls <code>boot()</code> once per server
+          process: force <code>env=dev</code>, point the database at a temp file, create the app with
+          <code>create_app()</code>, run uvicorn on <code>127.0.0.1:8765</code> in a daemon thread, and
+          wait up to 45 seconds for <code>/healthz</code>. Then every page talks HTTP to that loopback
+          API.
+        </p>
+
+        <ol class="steps">
+          <li><b>Push the repository</b> to GitHub (public for the free Community Cloud tier).</li>
+          <li><b>Create the app</b> at <a href="https://share.streamlit.io">share.streamlit.io</a> and pick the repo, branch and main file <code>streamlit_app.py</code>.</li>
+          <li><b>Select Python 3.12</b> in the app’s advanced settings.</li>
+          <li><b>Add secrets</b> under <em>Settings → Secrets</em> using the keys in <a href="#secrets">Secrets and environment</a>.</li>
+          <li><b>Deploy</b> — first boot creates the schema, seeds the demo workspace and starts the scheduler.</li>
+        </ol>
+
+        <figure>
+          <div class="shot"><img src="../screenshots/streamlit-hub-v2.png" alt="Streamlit Talent Intelligence Hub with KPI cards, pipeline flow chart, hiring funnel and source mix"></div>
+          <figcaption>The Cloud front end. Sidebar navigation, KPI row and the <b>Generate demo pipeline</b> action all call the in-process API at <code>127.0.0.1:8765</code>.</figcaption>
+        </figure>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            <b>Access gate.</b> Set the <code>ACCESS_CODE</code> secret and the app stops at a code
+            prompt before sign-in; leave it unset and <code>require_login()</code> auto-authenticates
+            with <code>DEMO_EMAIL</code> / <code>DEMO_PASSWORD</code>. Without a code, anyone with the
+            URL becomes the seeded <code>platform_admin</code> — always set <code>ACCESS_CODE</code> on a
+            public Cloud app and keep demo data synthetic.
+          </p>
+        </div>
+
+        <table>
+          <thead><tr><th>Cloud behaviour</th><th>Consequence</th><th>Mitigation</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Ephemeral filesystem</td>
+              <td>SQLite lives at <code>/tmp/talentorigin-streamlit.db</code> and disappears on reboot or redeploy; the app reseeds an empty demo workspace</td>
+              <td>Set <code>DATABASE_URL</code> to managed Postgres (needs <code>psycopg[binary]</code> in <code>requirements.txt</code>, not present)</td>
+            </tr>
+            <tr>
+              <td>Secrets regenerated</td>
+              <td>JWT and field keys fall back to <code>secrets.token_urlsafe(48)</code> per boot, invalidating tokens and making existing ciphertext unreadable</td>
+              <td>Pin <code>SECURITY_JWT_SECRET</code> and <code>SECURITY_FIELD_KEY</code> in secrets and never rotate the field key without re-encrypting</td>
+            </tr>
+            <tr>
+              <td>One process, one thread pool</td>
+              <td>The API exists only inside the Streamlit server; scaling the app scales the database writer too</td>
+              <td>None in this build — move to a separate API service</td>
+            </tr>
+            <tr>
+              <td>Idle sleep</td>
+              <td>The container is suspended after inactivity; the in-process scheduler resumes on wake, so runs do not advance while asleep</td>
+              <td>Accept for demos; use a always-on host for real SLAs</td>
+            </tr>
+            <tr>
+              <td>No <code>cryptography</code> package</td>
+              <td>Field encryption silently uses the reversible keystream fallback</td>
+              <td>Add <code>cryptography</code> to <code>requirements.txt</code> before storing real PII</td>
+            </tr>
+            <tr>
+              <td>Root install set only</td>
+              <td><code>requirements.txt</code> contains Streamlit plus runtime deps; the backend extras (pytest, ruff, mypy) are not installed</td>
+              <td>Expected — tests do not run in the Cloud container</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="secrets">Secrets and environment</h2>
+        <p>
+          Settings resolve in one order: defaults → <code>config/app.yaml</code> → <code>APP__*</code>
+          environment variables → <code>.env</code> in the repo root. Nested keys use a double
+          underscore, so <code>APP__SECURITY__JWT_SECRET</code> sets <code>security.jwt_secret</code>.
+          The Streamlit app writes its own environment before importing the backend, which is why the
+          Cloud secrets below use short names and get translated.
+        </p>
+
+        <table>
+          <thead><tr><th>Secret</th><th>Maps to</th><th>Required</th><th>Behaviour if absent</th></tr></thead>
+          <tbody>
+            <tr><td><code>SECURITY_JWT_SECRET</code></td><td><code>security.jwt_secret</code></td><td>Yes, on Cloud</td><td>Random per boot; every restart invalidates tokens</td></tr>
+            <tr><td><code>SECURITY_FIELD_KEY</code></td><td><code>security.field_key</code></td><td>Yes, on Cloud</td><td>Random per boot; previously encrypted emails and phones cannot be decrypted</td></tr>
+            <tr><td><code>DEMO_EMAIL</code> / <code>DEMO_PASSWORD</code></td><td>auto-login credentials</td><td>No</td><td>Defaults to <code>ramworkhub@gmail.com</code> / <code>password</code></td></tr>
+            <tr><td><code>DATABASE_URL</code></td><td><code>database.url</code></td><td>No</td><td>Temp-file SQLite, wiped on restart</td></tr>
+          </tbody>
+        </table>
+
+        <p>
+          Both security secrets are validated at load: fewer than 24 characters raises a Pydantic
+          <code>ValueError</code> and the API refuses to start. Generate each with
+          <code>python -c "import secrets; print(secrets.token_urlsafe(48))"</code>.
+        </p>
+
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>Development secrets are committed.</b> <code>config/app.yaml</code> ships
+            <code>jwt_secret: "dev-only-change-me-please-32-bytes-min"</code>,
+            <code>field_key: "dev-field-key-change-me-32-bytes-min"</code> and
+            <code>app.debug: true</code>. Override them with environment variables in any shared
+            environment; the file is not git-ignored.
+          </p>
+        </div>
+
+        <h2 id="gaps">Production gaps</h2>
+        <p>
+          The engine, approvals, audit and API are implemented. The operational envelope around them is
+          not. This is the honest delta between the repository and a service you would run with real
+          candidates.
+        </p>
+
+        <table>
+          <thead><tr><th>Area</th><th>In this build</th><th>Needed for production</th><th>Risk if unchanged</th></tr></thead>
+          <tbody>
+            <tr><td>Database</td><td>SQLite file, WAL, one writer; <code>postgresql+psycopg</code> URLs accepted but <code>psycopg</code> is not installed</td><td>Postgres 16 with connection pooling and a read replica</td><td>Writer contention with more than a couple of workers; no HA</td></tr>
+            <tr><td>Migrations</td><td>Alembic declared (<code>&gt;=1.16</code>) with no <code>alembic.ini</code>, <code>env.py</code> or versions; schema from <code>create_all()</code></td><td>Versioned migration chain, pre-deploy job, rollback plan</td><td>Every schema change is a manual drop or hand-written SQL</td></tr>
+            <tr><td>Workers</td><td>Scheduler threads inside the API process (<code>threads: 2</code>, 2 s tick)</td><td>Separate worker deployment; the engine already coordinates only through the database</td><td>API restarts interrupt ticks (leases recover), no horizontal scale</td></tr>
+            <tr><td>Email / WhatsApp</td><td><code>SimulatedMessaging</code> — recorded with provider ids, never delivered</td><td>SMTP or SES adapter, Twilio adapter behind <code>MessagingPort</code></td><td>Outreach does not reach candidates</td></tr>
+            <tr><td>Calendar</td><td><code>SimulatedCalendar</code> with mutual-availability search</td><td>Google or Microsoft OAuth adapter behind <code>CalendarPort</code></td><td>Invites exist only as rows</td></tr>
+            <tr><td>Resume ingestion</td><td>Text stored in the database; no upload endpoint, no PDF or OCR</td><td>Object storage (S3) plus a PDF/OCR extractor behind <code>ResumeTextExtractor</code></td><td>Only plain-text resumes and CSVs are usable</td></tr>
+            <tr><td>Secrets</td><td>Dev values in <code>config/app.yaml</code>; connector credentials encrypted with the same field key</td><td>Secret manager or KMS, per-tenant keys, documented rotation</td><td>One leaked file exposes signing and encryption keys</td></tr>
+            <tr><td>Transport</td><td>Plain HTTP on loopback/localhost; CORS allowlist for 5173</td><td>TLS termination, HSTS, security headers, token storage review</td><td>Bearer tokens in clear on any non-local network</td></tr>
+            <tr><td>Rate limiting</td><td>None</td><td>Per-token and per-IP buckets (Redis), login throttling</td><td>Credential stuffing and quota abuse</td></tr>
+            <tr><td>Backups</td><td>None</td><td>Scheduled snapshots, PITR, restore drill</td><td>Single-file data loss</td></tr>
+            <tr><td>Observability</td><td>JSON logs outside dev/test, <code>/metrics</code> with two counters, audit table</td><td>OTel traces, dashboards, alert rules (step failure rate, stuck runs, budget pauses)</td><td>Failures are found by users, not monitors</td></tr>
+            <tr><td>CI</td><td>No workflow files; <code>pytest</code>, <code>ruff</code> and <code>mypy</code> configured but run by hand</td><td>Pipeline: lint, types, tests, build on every PR</td><td>Regressions merge unnoticed</td></tr>
+            <tr><td>Containers</td><td>No <code>Dockerfile</code>, compose file or Kubernetes manifests</td><td>Image, compose for local parity, deployment manifests</td><td>Environment drift between machines</td></tr>
+            <tr><td>Auth hardening</td><td>HS256 access token valid 480 minutes, no refresh, no MFA, no SSO</td><td>Short-lived access + rotating refresh, SSO (SAML/OIDC), MFA for admins</td><td>A stolen token is valid for eight hours</td></tr>
+            <tr><td>Tenant isolation</td><td>Explicit <code>org_id</code> predicates in every query</td><td>Postgres row-level security as defence in depth</td><td>One missed predicate becomes a cross-tenant leak</td></tr>
+            <tr><td>PII lifecycle</td><td>Retention configured (365 days) but never enforced; no export or erase endpoints</td><td>Retention purge job, DSAR export/erase, documented lawful basis</td><td>DPDP/GDPR non-compliance</td></tr>
+          </tbody>
+        </table>
+
+        <figure>
+          <div class="shot"><img src="../screenshots/admin.png" alt="Administration screen with feature flags, user roles, connectors and audit log tabs"></div>
+          <figcaption>Administration: flag overrides are per tenant and attributed; users, connectors and the audit log sit beside them. This is the surface an operator needs in production — and it is currently reachable by any visitor on a public demo URL.</figcaption>
+        </figure>
+
+        <h2 id="readiness">Readiness checklist</h2>
+        <p>
+          Three tiers, each with the evidence to check rather than a promise. “Demo” means it runs
+          locally today. “Pilot” means internal users with synthetic or consented data. “Production”
+          means real candidates and an audit obligation.
+        </p>
+
+        <table>
+          <thead><tr><th>Status</th><th>Gate</th><th>Evidence to check</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge ok">demo</span></td><td>Fresh machine to running UI in one command</td><td><code>scripts/setup.sh</code>, then <code>scripts/dev.sh</code>; API on 8010, UI on 5173</td></tr>
+            <tr><td><span class="badge ok">demo</span></td><td>End-to-end hire without a vendor contract</td><td><code>hiring.cli simulate</code> reaches an offer; CSV pool plus HN supply candidates</td></tr>
+            <tr><td><span class="badge ok">demo</span></td><td>Human gates cannot be bypassed by an agent</td><td>Reject/approve each gate in the HITL inbox; send without approval fails with a <code>policy</code> error</td></tr>
+            <tr><td><span class="badge ok">demo</span></td><td>Every state change is attributable</td><td><code>GET /admin/audit</code> shows actor, action, hashes and trace id</td></tr>
+            <tr><td><span class="badge ok">demo</span></td><td>Test suite green</td><td><code>cd backend &amp;&amp; pytest</code> — 70 tests pass</td></tr>
+            <tr><td><span class="badge warn">pilot</span></td><td>Durable database and migrations</td><td>Postgres URL works, <code>psycopg</code> installed, Alembic baseline committed</td></tr>
+            <tr><td><span class="badge warn">pilot</span></td><td>Real outbound channel</td><td>SMTP adapter configured; a message arrives at a real inbox and its provider id is stored</td></tr>
+            <tr><td><span class="badge warn">pilot</span></td><td>TLS and a private URL</td><td>Reverse proxy with a certificate; CORS origins narrowed; no public unauthenticated admin</td></tr>
+            <tr><td><span class="badge warn">pilot</span></td><td>Secrets out of the repo</td><td><code>config/app.yaml</code> overridden by env or a secret store; field key stable across restarts</td></tr>
+            <tr><td><span class="badge warn">pilot</span></td><td>Backups and restore drill</td><td>A restore into a clean environment reproduces runs, steps and approvals</td></tr>
+            <tr><td><span class="badge bad">prod</span></td><td>Encryption you can defend</td><td><code>cryptography</code> installed, <code>allow_insecure=False</code>, keys in KMS</td></tr>
+            <tr><td><span class="badge bad">prod</span></td><td>Tenant isolation verified</td><td>RLS or a repository scope, plus a test that fails when a predicate is removed</td></tr>
+            <tr><td><span class="badge bad">prod</span></td><td>Retention and data-subject requests</td><td>Purge job runs on schedule; export and erase endpoints exercised on a real record</td></tr>
+            <tr><td><span class="badge bad">prod</span></td><td>Operational visibility</td><td>Traces, dashboards and alerts for failed steps, stuck runs and budget pauses</td></tr>
+            <tr><td><span class="badge bad">prod</span></td><td>Delivery pipeline</td><td>CI runs lint, types and tests; images built and deployed from a tagged commit</td></tr>
+          </tbody>
+        </table>
+
+        <h2 id="day2">Day-2 operations</h2>
+        <p>
+          What exists today is deliberately small: one database file, two health probes, one metrics
+          endpoint and an append-only event log. These are the routines that cover it.
+        </p>
+        <table>
+          <thead><tr><th>Task</th><th>How</th><th>Caveat</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Check service health</td>
+              <td><code>GET /healthz</code> for liveness, <code>GET /readyz</code> for a database ping</td>
+              <td><code>/healthz</code> returns 200 regardless of the database</td>
+            </tr>
+            <tr>
+              <td>See what the scheduler is doing</td>
+              <td><code>hiring.cli check</code>, or <code>GET /api/v1/workflows/runs</code></td>
+              <td>Runs waiting on a gate stay <code>waiting_approval</code> until a human decides</td>
+            </tr>
+            <tr>
+              <td>Retry a failed or budget-paused run</td>
+              <td><code>POST /api/v1/workflows/runs/{id}/retry</code> or <code>/resume-budget</code></td>
+              <td>Requires the <code>sim:run</code> permission; disabled when <code>env=prod</code></td>
+            </tr>
+            <tr>
+              <td>Back up SQLite</td>
+              <td><code>sqlite3 var/hiring.db ".backup backup.db"</code></td>
+              <td>Copying the file while WAL is active can miss recent commits; use <code>.backup</code> or stop the process</td>
+            </tr>
+            <tr>
+              <td>Escalate overdue approvals</td>
+              <td>Automatic — the scheduler marks pending approvals past <code>due_at</code> as <code>escalated</code> and emits <code>approval.escalated</code></td>
+              <td>Escalation notifies nobody; there is no mailer or webhook</td>
+            </tr>
+            <tr>
+              <td>Read logs</td>
+              <td>stdout; JSON with <code>trace_id</code> outside <code>dev</code>/<code>test</code></td>
+              <td>Dev logs are plain text, and scheduler-started steps have no trace id</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            Before promising a production date, read <a href="roadmap.html">Roadmap &amp; known gaps</a>
+            and <a href="security.html">Security &amp; compliance</a> — they track the same items from
+            the delivery and control sides respectively.
+          </p>
+        </div>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

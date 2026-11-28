@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Roadmap &amp; known gaps · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="roadmap.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">Security &amp; quality</div>
+        <h1>Roadmap, phase status and known gaps</h1>
+        <p class="lede">
+          Phases 0 through 4 are delivered as a working vertical slice against simulated
+          integrations, public Hacker News data and CSV uploads. Phase 5 — the work that turns a
+          demo into a deployable product — has not started. This page states what is done, what is
+          explicitly not, and the order the remaining work should happen in. It is a status report,
+          not a promise: no dates, because the repository contains no schedule.
+        </p>
+
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>Status drift to be aware of.</b> <code>PLAN.md</code> still opens with “Phase 1 in
+            progress” and <code>README.md</code> still advertises 49 tests. Both are stale relative to
+            the code: the lifecycle runs end to end and the suite collects 70 tests. Use this page and
+            the <a href="testing.html">testing page</a>, not the headers of those files.
+          </p>
+        </div>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#status">Phase status</a>
+          <a href="#delivered">What is delivered</a>
+          <a href="#gaps">Known gaps</a>
+          <a href="#next">Near-term plan</a>
+          <a href="#sequencing">How to sequence the work</a>
+        </div>
+
+        <h2 id="status">Phase status</h2>
+        <p>
+          Phase numbering follows <code>PLAN.md</code>. “Delivered” means the code path exists and is
+          exercised by the suite or a checked-in script; it does not mean production-ready — the gap
+          list below is what sits between those two states.
+        </p>
+
+        <div class="diagram">
+          <svg viewBox="0 0 900 330" role="img" aria-label="Phase timeline: phases 0, 1, 1.5, 2, 2.5, 3 and 4 delivered; phase 5 enterprise readiness not started.">
+            <defs>
+              <marker id="arw-phase" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0 0 L8 4 L0 8 z" class="dgm-arrow"></path>
+              </marker>
+            </defs>
+
+            <text x="12" y="16" class="dgm-label">DELIVERED — DEMOABLE TODAY</text>
+
+            <rect x="12" y="26" width="206" height="74" rx="9" class="dgm-accent"></rect>
+            <text x="24" y="48" class="dgm-title">Phase 0 · Foundation</text>
+            <text x="24" y="66" class="dgm-label">config, flags, auth, RBAC, schema</text>
+            <text x="24" y="84" class="dgm-label">delivered</text>
+
+            <rect x="232" y="26" width="206" height="74" rx="9" class="dgm-accent"></rect>
+            <text x="244" y="48" class="dgm-title">Phase 1 · Engine</text>
+            <text x="244" y="66" class="dgm-label">idempotency, gates, budgets, retries</text>
+            <text x="244" y="84" class="dgm-label">delivered</text>
+
+            <rect x="452" y="26" width="206" height="74" rx="9" class="dgm-accent"></rect>
+            <text x="464" y="48" class="dgm-title">Phase 1.5 · Surface</text>
+            <text x="464" y="66" class="dgm-label">16 routes, HITL inbox, admin</text>
+            <text x="464" y="84" class="dgm-label">delivered</text>
+
+            <rect x="672" y="26" width="206" height="74" rx="9" class="dgm-accent"></rect>
+            <text x="684" y="48" class="dgm-title">Phase 2 · Sourcing</text>
+            <text x="684" y="66" class="dgm-label">parse, dedupe, evidence match</text>
+            <text x="684" y="84" class="dgm-label">delivered · simulated + HN/CSV</text>
+
+            <line x1="12" y1="118" x2="878" y2="118" class="dgm-line" stroke-dasharray="4 5"></line>
+
+            <rect x="12" y="132" width="206" height="74" rx="9" class="dgm-accent"></rect>
+            <text x="24" y="154" class="dgm-title">Phase 2.5 · Connectors</text>
+            <text x="24" y="172" class="dgm-label">wizard, probe, quota, fail-closed</text>
+            <text x="24" y="190" class="dgm-label">delivered</text>
+
+            <rect x="232" y="132" width="206" height="74" rx="9" class="dgm-accent"></rect>
+            <text x="244" y="154" class="dgm-title">Phase 3 · Engagement</text>
+            <text x="244" y="172" class="dgm-label">outreach, replies, scheduling</text>
+            <text x="244" y="190" class="dgm-label">delivered · delivery simulated</text>
+
+            <rect x="452" y="132" width="206" height="74" rx="9" class="dgm-accent"></rect>
+            <text x="464" y="154" class="dgm-title">Phase 4 · Offers</text>
+            <text x="464" y="172" class="dgm-label">approval, release, preboard, hired</text>
+            <text x="464" y="190" class="dgm-label">delivered · preboarding thin</text>
+
+            <rect x="672" y="132" width="206" height="74" rx="9" class="dgm-box"></rect>
+            <text x="684" y="154" class="dgm-title">Phase 5 · Enterprise</text>
+            <text x="684" y="172" class="dgm-label">Postgres, Alembic, SSO, DPDP</text>
+            <text x="684" y="190" class="dgm-label">not started</text>
+
+            <line x1="12" y1="226" x2="878" y2="226" class="dgm-line" stroke-dasharray="4 5"></line>
+            <text x="12" y="246" class="dgm-label">THE GATE TO PRODUCTION</text>
+
+            <rect x="12" y="258" width="866" height="52" rx="9" class="dgm-box"></rect>
+            <text x="24" y="280" class="dgm-label">…and the Phase 5 items that are not optional: real field cipher, MFA/SSO, rate limits, key rotation,</text>
+            <text x="24" y="298" class="dgm-label">export/erasure, retention job, tamper-evident audit, CI, container image, Postgres.</text>
+
+            <line x1="218" y1="63" x2="228" y2="63" class="dgm-line" marker-end="url(#arw-phase)"></line>
+            <line x1="438" y1="63" x2="448" y2="63" class="dgm-line" marker-end="url(#arw-phase)"></line>
+            <line x1="658" y1="63" x2="668" y2="63" class="dgm-line" marker-end="url(#arw-phase)"></line>
+            <line x1="218" y1="169" x2="228" y2="169" class="dgm-line" marker-end="url(#arw-phase)"></line>
+            <line x1="438" y1="169" x2="448" y2="169" class="dgm-line" marker-end="url(#arw-phase)"></line>
+            <line x1="658" y1="169" x2="668" y2="169" class="dgm-line" marker-end="url(#arw-phase)"></line>
+          </svg>
+        </div>
+
+        <table>
+          <thead>
+            <tr><th>Phase</th><th>Scope</th><th>Status</th><th>Evidence in the repo</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>0</b></td>
+              <td>Foundation: layering, config, flags, logging, clock, ids, error model, schema, auth, RBAC, tenancy</td>
+              <td><span class="badge ok">delivered</span></td>
+              <td><code>core/</code>, <code>services/auth.py</code>, <code>seed.py</code>, <code>test_api.py</code></td>
+            </tr>
+            <tr>
+              <td><b>1</b></td>
+              <td>Orchestration spine: definitions, state machine, event log, idempotent steps, retries, gates, budgets</td>
+              <td><span class="badge ok">delivered</span></td>
+              <td><code>orchestration/engine.py</code>, 9 engine tests, 7 gate kinds across 4 workflows</td>
+            </tr>
+            <tr>
+              <td><b>1.5</b></td>
+              <td>Product surface: 16 routes, palette, themes, notification bell, delivery endpoints</td>
+              <td><span class="badge ok">delivered</span></td>
+              <td><code>frontend/src</code>, <code>docs/ux.md</code>; verified by hand, not by browser tests</td>
+            </tr>
+            <tr>
+              <td><b>2</b></td>
+              <td>Sourcing and matching: adapters, corpus, parsing, dedupe, hybrid scoring with evidence</td>
+              <td><span class="badge ok">delivered</span></td>
+              <td><code>agents/sourcing.py</code>, <code>matching.py</code>, contract tests for 5 connectors</td>
+            </tr>
+            <tr>
+              <td><b>2.5</b></td>
+              <td>Connector integration surface: catalog, credential wizard, probe, activation, sync, quota/cost</td>
+              <td><span class="badge ok">delivered</span></td>
+              <td><code>services/connectors.py</code>, <code>test_integrations.py</code> (10 tests)</td>
+            </tr>
+            <tr>
+              <td><b>3</b></td>
+              <td>Engagement and interviews: templates, reply classification, follow-up, opt-out, slot search, scorecards</td>
+              <td><span class="badge ok">delivered</span> (delivery simulated)</td>
+              <td><code>agents/engagement.py</code>, <code>response.py</code>, <code>scheduling.py</code></td>
+            </tr>
+            <tr>
+              <td><b>4</b></td>
+              <td>Offers and preboarding: compensation approval, letter generation, release, acceptance, joining, headcount</td>
+              <td><span class="badge ok">delivered</span> (preboarding thin)</td>
+              <td><code>offer_pipeline.v1.yaml</code>, <code>candidate_outreach.v2.yaml</code>, <code>agents/preboarding.py</code></td>
+            </tr>
+            <tr>
+              <td><b>5</b></td>
+              <td>Enterprise readiness: Postgres + pgvector, Redis, worker split, K8s, OTel, DPDP workflows, bias monitoring, audit export, Alembic</td>
+              <td><span class="badge bad">not started</span></td>
+              <td>Nothing in the tree; tracked below</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="delivered">What is delivered</h2>
+        <p>Grouped by what a reviewer would actually try, rather than by module.</p>
+        <div class="cards">
+          <div class="card"><div class="k">Engine</div><h4>Durable runs</h4><p>Versioned definitions, append-only events with monotonic sequence, idempotency keyed on run/epoch/node/attempt, leases, bounded retries, budget pause, replayable context.</p></div>
+          <div class="card"><div class="k">Governance</div><h4>Six approval kinds in shipped workflows</h4><p>JD, shortlist, outreach, interview confirm, hiring decision and offer approval; role-mapped, SLA-timed, payload-hashed, escalation instead of auto-approval. A seventh kind (<code>offer_release</code>) is defined but unused.</p></div>
+          <div class="card"><div class="k">Agents</div><h4>Thirteen registered agents</h4><p>Intake, JD, sourcing, parsing, matching, screening, shortlist, engagement, response classifier, interview scheduling, interview intelligence, offer, preboarding — with per-agent tool grants in <code>config/agents.yaml</code>.</p></div>
+          <div class="card"><div class="k">Sourcing</div><h4>Two channels that work today</h4><p>Hacker News “Who wants to be hired?” over the public Algolia API (no key) and a CSV talent pool with encrypted contact fields. Five partner boards built, disabled.</p></div>
+          <div class="card"><div class="k">Surface</div><h4>16 routes</h4><p>Dashboard, requisitions, pipeline, candidate profile, HITL inbox, interviews, offers, conversations, job boards, run explorer, workflow map, simulation, analytics, admin, login, command palette.</p></div>
+          <div class="card"><div class="k">Operations</div><h4>Observability basics</h4><p>JSON logs with trace ids, <code>/healthz</code>, <code>/readyz</code>, a minimal <code>/metrics</code> (applications total, runs by status), audit feed in admin.</p></div>
+          <div class="card"><div class="k">Deployment</div><h4>Two front ends</h4><p>React SPA for the full product; <code>streamlit_app.py</code> runs the same FastAPI app in-process for Streamlit Community Cloud, with access-code gating.</p></div>
+          <div class="card"><div class="k">Proof</div><h4>Repeatable scenarios</h4><p><code>hiring.cli simulate</code> and <code>tools/live_lifecycle_check.py</code> drive a full hire through the public services; the latter measures a local partner gateway over HTTP.</p></div>
+        </div>
+
+        <h2 id="gaps">Known gaps</h2>
+        <p>
+          Ordered by what blocks a real deployment, not by effort. Each row names the workaround you
+          can use today, so a pilot can proceed with eyes open.
+        </p>
+        <table>
+          <thead>
+            <tr><th>Gap</th><th>Why it matters</th><th>Workaround now</th><th>Size</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>Alembic + Postgres</b></td>
+              <td>Schema is created by <code>create_all</code> at startup in <code>dev</code>/<code>test</code>; <code>alembic</code> is a declared dependency with no <code>alembic.ini</code> or migration tree. SQLite is single-writer, has no row-level security and no <code>SKIP LOCKED</code>.</td>
+              <td>Single-process deployment on one SQLite file; back up the file, never share it between hosts.</td>
+              <td><span class="badge bad">large</span></td>
+            </tr>
+            <tr>
+              <td><b>Real encryption</b></td>
+              <td><code>cryptography</code> is not a dependency, so <code>FieldCipher</code> runs its unauthenticated keystream fallback. See <a href="security.html#encryption">field encryption</a>.</td>
+              <td>Nothing adequate; treat the database as sensitive plaintext.</td>
+              <td><span class="badge warn">small but urgent</span></td>
+            </tr>
+            <tr>
+              <td><b>PDF / OCR résumés</b></td>
+              <td>Parsing works on plain text only. Uploaded PDFs and scanned CVs are not extracted; there is no OCR, no virus scan, no size/type enforcement.</td>
+              <td>Ask for text or paste résumé text into the CSV column.</td>
+              <td><span class="badge warn">medium</span></td>
+            </tr>
+            <tr>
+              <td><b>Delivery channels</b></td>
+              <td>Email, WhatsApp and calendar are simulated: messages are recorded with a fake provider id, no mail leaves the system, no calendar event is created.</td>
+              <td>Use the Conversations view as an outbox; send manually.</td>
+              <td><span class="badge warn">medium</span></td>
+            </tr>
+            <tr>
+              <td><b>Preboarding</b></td>
+              <td>One generated welcome message and a stage change to <code>hired</code>. No document checklist, no background-verification hand-off, no joining-date tracking beyond the offer field.</td>
+              <td>Manual HR hand-off after offer release.</td>
+              <td><span class="badge warn">medium</span></td>
+            </tr>
+            <tr>
+              <td><b>Bias reporting</b></td>
+              <td>Protected attributes are excluded from the matching schema, but there is no adverse-impact measurement, no score distribution by group, no audit of screening knockouts.</td>
+              <td>None; do not present match scores as a fairness control.</td>
+              <td><span class="badge bad">large</span></td>
+            </tr>
+            <tr>
+              <td><b>Retention and data-subject tooling</b></td>
+              <td><code>privacy.candidate_retention_days</code> is read by nothing. No export, no erasure, no purge job, no consent withdrawal flow.</td>
+              <td>Manual SQL against a backed-up database; document it as a runbook.</td>
+              <td><span class="badge bad">large</span></td>
+            </tr>
+            <tr>
+              <td><b>CI and containers</b></td>
+              <td>No <code>.github/</code>, no pipeline, no Dockerfile, no lockfile. Lint and strict typing are configured but never run automatically.</td>
+              <td>Run the commands on the <a href="testing.html#ci">testing page</a> locally before merging.</td>
+              <td><span class="badge warn">small</span></td>
+            </tr>
+            <tr>
+              <td><b>Identity hardening</b></td>
+              <td>No MFA, no SSO, no password reset, no login rate limit or lockout, no refresh tokens, no token revocation.</td>
+              <td>Put the app behind an authenticating proxy; keep it off the public internet.</td>
+              <td><span class="badge warn">medium</span></td>
+            </tr>
+            <tr>
+              <td><b>Key rotation</b></td>
+              <td>One field key, no key id, no re-encrypt path. Rotating breaks every encrypted field.</td>
+              <td>Never rotate without a scripted re-encrypt and a tested restore.</td>
+              <td><span class="badge warn">medium</span></td>
+            </tr>
+            <tr>
+              <td><b>LLM quality and egress</b></td>
+              <td><code>FakeLLM</code> by default; switching to OpenAI sends JD and candidate text to a third party with no redaction, no evaluation set and no prompt-injection corpus.</td>
+              <td>Stay on <code>llm.mode=fake</code> for demos; review prompts before enabling.</td>
+              <td><span class="badge warn">medium</span></td>
+            </tr>
+            <tr>
+              <td><b>Observability depth</b></td>
+              <td><code>/metrics</code> exposes two counters by hand; no latency histograms, queue depth, OTel tracing, alert rules or log shipping.</td>
+              <td>Watch the run explorer and the audit feed; tail JSON logs by <code>trace_id</code>.</td>
+              <td><span class="badge warn">medium</span></td>
+            </tr>
+            <tr>
+              <td><b>Load evidence</b></td>
+              <td>No throughput, soak or concurrency test; scheduler behaviour under hundreds of due runs is unmeasured.</td>
+              <td>Pilot at low volume with one worker.</td>
+              <td><span class="badge warn">medium</span></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="next">Near-term plan</h2>
+        <p>
+          The sequence below is chosen so each step unblocks a pilot conversation rather than
+          polishing what is already demoable. Priorities are about ordering, not commitment dates.
+        </p>
+
+        <table>
+          <thead><tr><th>Priority</th><th>Work</th><th>Done when</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><span class="badge bad">P0</span></td>
+              <td><b>Make the security claims true</b> — add <code>cryptography</code>, fail startup on default secrets in <code>prod</code>, encrypt or document résumé text and message bodies</td>
+              <td>A fresh database contains authenticated ciphertext; a <code>prod</code> boot with dev secrets refuses to start</td>
+            </tr>
+            <tr>
+              <td><span class="badge bad">P0</span></td>
+              <td><b>CI</b> — pytest + ruff + mypy on every push, one Python 3.12 job</td>
+              <td>A red test blocks a merge; the published test count comes from the pipeline</td>
+            </tr>
+            <tr>
+              <td><span class="badge bad">P0</span></td>
+              <td><b>Three engine tests</b> — crash-restart, lease contention, definition version pinning</td>
+              <td>The three guarantees currently backed only by docstrings have failing-test protection</td>
+            </tr>
+            <tr>
+              <td><span class="badge warn">P1</span></td>
+              <td><b>Postgres + Alembic</b> — migration baseline, <code>SKIP LOCKED</code> claims, row-level security on <code>org_id</code></td>
+              <td>The suite passes against Postgres in CI; upgrades run from an empty database</td>
+            </tr>
+            <tr>
+              <td><span class="badge warn">P1</span></td>
+              <td><b>Data-subject workflows</b> — export package, erasure with cascade, retention purge reading <code>candidate_retention_days</code></td>
+              <td>An auditor can satisfy an access or erasure request without SQL</td>
+            </tr>
+            <tr>
+              <td><span class="badge warn">P1</span></td>
+              <td><b>Identity</b> — OIDC/SSO at the edge, in-app login rate limit and lockout, short-lived tokens with revocation</td>
+              <td>Password guessing is bounded; deactivating a user kills access within minutes</td>
+            </tr>
+            <tr>
+              <td><span class="badge warn">P1</span></td>
+              <td><b>One real delivery channel</b> — SMTP first (highest value, lowest integration cost), then calendar OAuth</td>
+              <td>A candidate receives a real email with a working reply path; the event appears on a real calendar</td>
+            </tr>
+            <tr>
+              <td><span class="badge violet">P2</span></td>
+              <td><b>Résumé ingestion</b> — PDF text extraction, then OCR; type/size limits and malware scan</td>
+              <td>A PDF upload yields the same parsed profile as pasted text</td>
+            </tr>
+            <tr>
+              <td><span class="badge violet">P2</span></td>
+              <td><b>Bias monitoring</b> — score distributions by requisition, knockout reasons, adverse-impact report</td>
+              <td>A reviewer can see whether the evidence floor excludes groups disproportionately</td>
+            </tr>
+            <tr>
+              <td><span class="badge violet">P2</span></td>
+              <td><b>Preboarding</b> — document checklist, BGV hand-off, joining tracker</td>
+              <td>An accepted offer has a trackable path to day one inside the product</td>
+            </tr>
+            <tr>
+              <td><span class="badge violet">P2</span></td>
+              <td><b>Packaging</b> — Dockerfile, compose for API + Postgres, healthchecks, K8s manifests</td>
+              <td><code>docker compose up</code> gives a working stack with no host Python</td>
+            </tr>
+            <tr>
+              <td><span class="badge violet">P3</span></td>
+              <td><b>Observability</b> — OTel traces, latency histograms, queue depth, alert rules, audit export</td>
+              <td>A stuck run or a policy denial pages someone</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="sequencing">How to sequence the work</h2>
+        <p>
+          Three rules that follow from the code, not from preferences:
+        </p>
+        <ol class="steps">
+          <li><b>Security truth before scale.</b> Encrypting and hardening is cheap on a small database and expensive after a pilot has real candidate records; Postgres migration is easier before the data matters.</li>
+          <li><b>Postgres before workers.</b> The scheduler’s lease uses row claims that work on SQLite only because there is one writer. Splitting into worker processes without <code>SKIP LOCKED</code> and a real migration chain turns a demo into an incident.</li>
+          <li><b>One channel, end to end, before five channels.</b> SMTP plus calendar OAuth completes the promise of the product. Five half-configured partner boards do not.</li>
+        </ol>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            What this build is good for today: a governed, inspectable demo of an agentic hiring
+            pipeline where every consequential action has a human, an audit row and a role behind it.
+            What it is not: a system to put real candidate data into. The
+            <a href="security.html#hardening">hardening checklist</a> is the shortest path between
+            the two.
+          </p>
+        </div>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

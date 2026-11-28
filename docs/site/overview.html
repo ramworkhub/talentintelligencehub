@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What TalentOrigin is · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="overview.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+
+      <article class="doc">
+        <div class="eyebrow">Product</div>
+        <h1>What TalentOrigin is</h1>
+        <p class="lede">
+          TalentOrigin is an agentic recruitment platform: a requirement goes in, specialised agents
+          source, parse, match, screen and draft outreach, and every decision with legal or financial
+          weight stops at a human gate. The orchestration, approvals and audit trail are real code —
+          not a prompt wrapper.
+        </p>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#problem">The problem it solves</a>
+          <a href="#capabilities">Capabilities</a>
+          <a href="#lifecycle">Lifecycle at a glance</a>
+          <a href="#personas">Who uses it</a>
+          <a href="#status">What is live today</a>
+          <a href="#principles">Design principles</a>
+          <a href="#screens">Screens</a>
+        </div>
+
+        <h2 id="problem">The problem it solves</h2>
+        <p>
+          Hiring runs on a chain of handoffs: a hiring manager describes a role, a recruiter searches
+          boards, someone parses résumés, someone scores them, someone else approves outreach, and the
+          decision history lives in inboxes and spreadsheets. The work is repetitive, the evidence is
+          inconsistent, and the audit trail is usually reconstructed after the fact.
+        </p>
+        <p>
+          TalentOrigin turns that chain into an explicit, durable workflow. Each step is an agent with
+          a typed contract, each handoff is a database record, and each risky decision is an approval
+          bound to a role. The result is a pipeline you can inspect, replay and defend — not a black box.
+        </p>
+
+        <div class="cards">
+          <div class="card"><div class="k">Input</div><h4>One requirement</h4><p>Title, description, location, experience band and headcount — or a JD draft.</p></div>
+          <div class="card"><div class="k">Engine</div><h4>Durable orchestration</h4><p>Runs, steps, events and gates persisted in the database; resumable after crashes.</p></div>
+          <div class="card"><div class="k">Output</div><h4>Shortlist to hire</h4><p>Screened candidates, approved outreach, interviews, scorecards, offers and preboarding.</p></div>
+        </div>
+
+        <h2 id="capabilities">Capabilities</h2>
+        <table>
+          <thead><tr><th>Capability</th><th>What it does</th><th>Where it lives</th></tr></thead>
+          <tbody>
+            <tr><td><b>Requirement intake</b></td><td>Extracts must-have and nice-to-have skills, seniority, location, notice and headcount from free text.</td><td><code>requirement_intake</code></td></tr>
+            <tr><td><b>JD intelligence</b></td><td>Drafts an inclusive JD and screening criteria; stops for hiring-manager approval.</td><td><code>jd_intelligence</code> + <code>gate_jd</code></td></tr>
+            <tr><td><b>Live sourcing</b></td><td>Queries Hacker News public hiring threads and your CSV pool; partner adapters are built but disabled.</td><td><code>sourcing</code>, connectors</td></tr>
+            <tr><td><b>Evidence-based matching</b></td><td>Deterministic skill/experience/domain scoring with gaps and confidence — no protected attributes.</td><td><code>matching</code>, taxonomy</td></tr>
+            <tr><td><b>Human shortlist</b></td><td>Recruiter selects who to contact from a ranked, explained shortlist.</td><td><code>gate_shortlist</code></td></tr>
+            <tr><td><b>Outreach &amp; replies</b></td><td>Drafts messages, sends through the messaging port, classifies replies and handles opt-outs.</td><td><code>candidate_engagement</code>, <code>response_classifier</code></td></tr>
+            <tr><td><b>Interviews</b></td><td>Proposes slots, confirms invitations and captures structured 1–5 scorecards.</td><td><code>interview_scheduling</code>, <code>interview_intelligence</code></td></tr>
+            <tr><td><b>Offer &amp; preboarding</b></td><td>Drafts the offer, gates compensation, releases it and hands off preboarding tasks.</td><td><code>offer_management</code>, <code>preboarding</code></td></tr>
+          </tbody>
+        </table>
+
+        <h2 id="lifecycle">Lifecycle at a glance</h2>
+        <div class="diagram">
+          <svg viewBox="0 0 940 250" role="img" aria-label="Requirement to hire lifecycle with human gates">
+            <defs>
+              <marker id="ov-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 z" class="dgm-arrow"/>
+              </marker>
+            </defs>
+            <g>
+              <rect x="18" y="86" width="118" height="58" rx="10" class="dgm-box"/>
+              <text x="77" y="110" text-anchor="middle" class="dgm-title">Requirement</text>
+              <text x="77" y="127" text-anchor="middle" class="dgm-label">intake</text>
+              <path d="M136,115 L172,115" class="dgm-line" marker-end="url(#ov-arrow)"/>
+
+              <rect x="174" y="86" width="118" height="58" rx="10" class="dgm-box"/>
+              <text x="233" y="110" text-anchor="middle" class="dgm-title">JD + criteria</text>
+              <text x="233" y="127" text-anchor="middle" class="dgm-label">jd_intelligence</text>
+              <path d="M292,115 L328,115" class="dgm-line" marker-end="url(#ov-arrow)"/>
+
+              <rect x="330" y="72" width="118" height="86" rx="10" class="dgm-accent"/>
+              <text x="389" y="101" text-anchor="middle" class="dgm-title">Gate</text>
+              <text x="389" y="118" text-anchor="middle" class="dgm-label">JD approval</text>
+              <text x="389" y="135" text-anchor="middle" class="dgm-label">hiring manager</text>
+              <path d="M448,115 L484,115" class="dgm-line" marker-end="url(#ov-arrow)"/>
+
+              <rect x="486" y="86" width="118" height="58" rx="10" class="dgm-box"/>
+              <text x="545" y="110" text-anchor="middle" class="dgm-title">Source</text>
+              <text x="545" y="127" text-anchor="middle" class="dgm-label">HN · CSV · partners</text>
+              <path d="M604,115 L640,115" class="dgm-line" marker-end="url(#ov-arrow)"/>
+
+              <rect x="642" y="86" width="118" height="58" rx="10" class="dgm-box"/>
+              <text x="701" y="104" text-anchor="middle" class="dgm-title">Parse · match</text>
+              <text x="701" y="121" text-anchor="middle" class="dgm-label">screen per candidate</text>
+              <text x="701" y="135" text-anchor="middle" class="dgm-label">fanout / join</text>
+              <path d="M760,115 L796,115" class="dgm-line" marker-end="url(#ov-arrow)"/>
+
+              <rect x="798" y="72" width="118" height="86" rx="10" class="dgm-accent"/>
+              <text x="857" y="101" text-anchor="middle" class="dgm-title">Gate</text>
+              <text x="857" y="118" text-anchor="middle" class="dgm-label">shortlist</text>
+              <text x="857" y="135" text-anchor="middle" class="dgm-label">recruiter</text>
+            </g>
+            <g>
+              <rect x="486" y="186" width="118" height="46" rx="10" class="dgm-box"/>
+              <text x="545" y="205" text-anchor="middle" class="dgm-title">Outreach</text>
+              <text x="545" y="220" text-anchor="middle" class="dgm-label">reply · classify</text>
+              <path d="M857,158 C857,190 700,209 606,209" class="dgm-line" marker-end="url(#ov-arrow)"/>
+
+              <rect x="642" y="186" width="118" height="46" rx="10" class="dgm-box"/>
+              <text x="701" y="205" text-anchor="middle" class="dgm-title">Interview</text>
+              <text x="701" y="220" text-anchor="middle" class="dgm-label">scorecard</text>
+              <path d="M604,209 L640,209" class="dgm-line" marker-end="url(#ov-arrow)"/>
+
+              <rect x="798" y="186" width="118" height="46" rx="10" class="dgm-box"/>
+              <text x="857" y="205" text-anchor="middle" class="dgm-title">Offer → hire</text>
+              <text x="857" y="220" text-anchor="middle" class="dgm-label">gated · preboard</text>
+              <path d="M760,209 L796,209" class="dgm-line" marker-end="url(#ov-arrow)"/>
+            </g>
+          </svg>
+        </div>
+        <p>
+          Purple nodes are human gates. Between them the engine drives agent steps, fan-out per
+          candidate, joins and signals; details are in <a href="workflows.html">Workflows &amp; lifecycle</a>.
+        </p>
+
+        <h2 id="personas">Who uses it</h2>
+        <table>
+          <thead><tr><th>Role</th><th>Owns</th><th>Typical screen</th></tr></thead>
+          <tbody>
+            <tr><td><b>Recruiter</b></td><td>Create requirements, review shortlists, approve outreach, coordinate interviews.</td><td>Requisitions, HITL inbox, Interviews, Offers</td></tr>
+            <tr><td><b>Hiring manager</b></td><td>JD and criteria, shortlist input, hiring decision, offer approval.</td><td>HITL inbox, Requisition detail</td></tr>
+            <tr><td><b>TA lead</b></td><td>Portfolio health, SLAs, escalations, connector configuration.</td><td>Talent Intelligence Hub, Analytics, Job boards</td></tr>
+            <tr><td><b>Interviewer</b></td><td>Structured scorecards and recommendations.</td><td>Interviews</td></tr>
+            <tr><td><b>Auditor</b></td><td>Read-only evidence: approvals, decisions, audit log.</td><td>Administration → audit, Workflows</td></tr>
+            <tr><td><b>Platform admin</b></td><td>Users, flags, connectors, tenant configuration.</td><td>Administration</td></tr>
+          </tbody>
+        </table>
+
+        <h2 id="status">What is live today</h2>
+        <table>
+          <thead><tr><th>Area</th><th>State</th><th>Note</th></tr></thead>
+          <tbody>
+            <tr><td>Sourcing</td><td><span class="badge ok">live</span></td><td>Hacker News public threads + CSV talent pool. Partner boards disabled.</td></tr>
+            <tr><td>Orchestration &amp; gates</td><td><span class="badge ok">live</span></td><td>Durable runs, leases, retries, budgets, approvals, events.</td></tr>
+            <tr><td>Matching / screening</td><td><span class="badge ok">live</span></td><td>Deterministic scoring; LLM is optional and off by default.</td></tr>
+            <tr><td>Email / WhatsApp</td><td><span class="badge warn">simulated</span></td><td>Messages recorded with provider ids; no SMTP/Twilio credentials.</td></tr>
+            <tr><td>Calendar</td><td><span class="badge warn">simulated</span></td><td>Availability and invites are generated locally.</td></tr>
+            <tr><td>Naukri / LinkedIn / Indeed</td><td><span class="badge bad">disabled</span></td><td>Adapters built and fail-closed; credentials and partner access required.</td></tr>
+            <tr><td>Production hardening</td><td><span class="badge warn">partial</span></td><td>SQLite, no migrations/CI, dev secrets. See <a href="deployment.html">Deployment</a>.</td></tr>
+          </tbody>
+        </table>
+
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>Pilot, not production.</b> Workflow state, scoring and approvals are real, but outbound
+            messaging is simulated and the database is single-node SQLite. Use it for demos and
+            internal pilots until the gaps in <a href="roadmap.html">Roadmap</a> are closed.
+          </p>
+        </div>
+
+        <h2 id="principles">Design principles</h2>
+        <div class="cards">
+          <div class="card"><div class="k">01</div><h4>Durable before clever</h4><p>Every step is a row; a run resumes from the database, not from memory. Idempotency keys make retries safe.</p></div>
+          <div class="card"><div class="k">02</div><h4>Evidence over prediction</h4><p>Matching is rule-based and explainable: per-skill hits, gaps, experience and confidence. No protected attributes.</p></div>
+          <div class="card"><div class="k">03</div><h4>Humans hold authority</h4><p>JD, shortlist, outreach, interview confirmation, hiring decision and offer are gates bound to roles.</p></div>
+          <div class="card"><div class="k">04</div><h4>Fail closed</h4><p>Missing credentials disable a connector instead of faking data; a broken vendor call fails the step, not the truth.</p></div>
+          <div class="card"><div class="k">05</div><h4>Audit by default</h4><p>Approvals store actor, note, decision and a hash of the payload approved; agent events are append-only.</p></div>
+          <div class="card"><div class="k">06</div><h4>Config, not code</h4><p>Workflows are YAML, connectors are configuration, flags are tenant-scoped, budgets are caps.</p></div>
+        </div>
+
+        <h2 id="screens">Screens</h2>
+        <figure>
+          <div class="shot"><img src="../screenshots/dashboard-v3-light.png" alt="Talent Intelligence Hub dashboard"></div>
+          <figcaption>Talent Intelligence Hub — pipeline health, source mix and items waiting on a human.</figcaption>
+        </figure>
+        <div class="shot-grid">
+          <figure>
+            <div class="shot"><img src="../screenshots/requisitions-v3.png" alt="Requisitions list"></div>
+            <figcaption>Requirements are the entry point; launch drives the whole pipeline.</figcaption>
+          </figure>
+          <figure>
+            <div class="shot"><img src="../screenshots/inbox.png" alt="HITL approval inbox"></div>
+            <figcaption>Gates land in the HITL inbox with role, SLA and evidence.</figcaption>
+          </figure>
+        </div>
+
+        <h2 id="next">Where to go next</h2>
+        <div class="cards">
+          <a class="card" href="architecture.html"><div class="k">Architecture</div><h4>How it is built</h4><p>Containers, layers, request and agent execution paths.</p></a>
+          <a class="card" href="agents.html"><div class="k">Agents</div><h4>How decisions are made</h4><p>Every agent, the matching formula, scorecards and LLM boundaries.</p></a>
+          <a class="card" href="guides-recruiter.html"><div class="k">Guide</div><h4>Run a requisition</h4><p>Step-by-step from requirement to offer with screenshots.</p></a>
+        </div>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

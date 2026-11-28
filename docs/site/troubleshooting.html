@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Troubleshooting · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="troubleshooting.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">Security &amp; quality</div>
+        <h1>Troubleshooting</h1>
+        <p class="lede">
+          Symptom-first playbook for the failures this build actually produces: startup errors,
+          empty screens, Hacker News 429s, runs that never reach a gate, approval 403/409, budget
+          pauses, Streamlit Cloud resets, disabled connectors, rejected CSV rows and a database that
+          stopped decrypting. Each entry names the exact message, the cause in code, and the fix.
+        </p>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            Before anything else, capture the <code>trace_id</code> from the failing response header
+            (<code>x-trace-id</code>) or the problem+json body. It appears on the log lines, the
+            workflow event and the audit row for that request — which turns most of this page into a
+            single grep.
+          </p>
+        </div>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#triage">Triage order</a>
+          <a href="#startup">App won’t start</a>
+          <a href="#empty">Empty dashboard or screens</a>
+          <a href="#hn">Hacker News test fails or 429</a>
+          <a href="#sourcing">No candidates sourced</a>
+          <a href="#shortlist">Shortlist gate missing or empty</a>
+          <a href="#approvals">Approval 403 / 409 / 422</a>
+          <a href="#budget">Run paused for budget</a>
+          <a href="#streamlit">Streamlit Cloud differences and reboots</a>
+          <a href="#connector">Connector disabled</a>
+          <a href="#csv">CSV import rejects rows</a>
+          <a href="#cipher">Database stopped decrypting after a key change</a>
+          <a href="#evidence">Where the evidence lives</a>
+        </div>
+
+        <h2 id="triage">Triage order</h2>
+        <p>
+          Four questions, in this order, separate almost every failure. Do not debug the UI until the
+          API answers, and do not debug sourcing until the run is actually at the sourcing node.
+        </p>
+
+        <div class="diagram">
+          <svg viewBox="0 0 900 372" role="img" aria-label="Triage flow: check healthz, then login, then run status, then gate payload, each with a branch to the matching fix section.">
+            <defs>
+              <marker id="arw-triage" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0 0 L8 4 L0 8 z" class="dgm-arrow"></path>
+              </marker>
+            </defs>
+
+            <rect x="24" y="26" width="330" height="58" rx="9" class="dgm-accent"></rect>
+            <text x="38" y="48" class="dgm-title">1 · GET /healthz returns 200?</text>
+            <text x="38" y="68" class="dgm-label">and /readyz reports the database</text>
+
+            <rect x="24" y="110" width="330" height="58" rx="9" class="dgm-box"></rect>
+            <text x="38" y="132" class="dgm-title">2 · POST /auth/login returns a token?</text>
+            <text x="38" y="152" class="dgm-label">and /auth/me echoes the roles you expect</text>
+
+            <rect x="24" y="194" width="330" height="58" rx="9" class="dgm-box"></rect>
+            <text x="38" y="216" class="dgm-title">3 · Is the run at the node you expect?</text>
+            <text x="38" y="236" class="dgm-label">status, current_node, awaiting_approval_id</text>
+
+            <rect x="24" y="278" width="330" height="58" rx="9" class="dgm-box"></rect>
+            <text x="38" y="300" class="dgm-title">4 · Does the gate carry data?</text>
+            <text x="38" y="320" class="dgm-label">approval.payload.candidates / drafts</text>
+
+            <rect x="452" y="26" width="424" height="58" rx="9" class="dgm-box"></rect>
+            <text x="466" y="48" class="dgm-title">Process not up, wrong port, bad secret</text>
+            <text x="466" y="68" class="dgm-label">→ App won’t start</text>
+
+            <rect x="452" y="110" width="424" height="58" rx="9" class="dgm-box"></rect>
+            <text x="466" y="132" class="dgm-title">Unknown email, wrong password, wrong org</text>
+            <text x="466" y="152" class="dgm-label">→ Empty dashboard · approval 403</text>
+
+            <rect x="452" y="194" width="424" height="58" rx="9" class="dgm-box"></rect>
+            <text x="466" y="216" class="dgm-title">WAITING_APPROVAL · PAUSED_BUDGET · FAILED</text>
+            <text x="466" y="236" class="dgm-label">→ Approval 403/409 · Run paused for budget</text>
+
+            <rect x="452" y="278" width="424" height="58" rx="9" class="dgm-box"></rect>
+            <text x="466" y="300" class="dgm-title">Empty shortlist, no sourced profiles</text>
+            <text x="466" y="320" class="dgm-label">→ No candidates sourced · Shortlist gate empty</text>
+
+            <line x1="354" y1="55" x2="446" y2="55" class="dgm-line" marker-end="url(#arw-triage)"></line>
+            <line x1="354" y1="139" x2="446" y2="139" class="dgm-line" marker-end="url(#arw-triage)"></line>
+            <line x1="354" y1="223" x2="446" y2="223" class="dgm-line" marker-end="url(#arw-triage)"></line>
+            <line x1="354" y1="307" x2="446" y2="307" class="dgm-line" marker-end="url(#arw-triage)"></line>
+
+            <line x1="189" y1="84" x2="189" y2="104" class="dgm-line" marker-end="url(#arw-triage)"></line>
+            <line x1="189" y1="168" x2="189" y2="188" class="dgm-line" marker-end="url(#arw-triage)"></line>
+            <line x1="189" y1="252" x2="189" y2="272" class="dgm-line" marker-end="url(#arw-triage)"></line>
+
+            <text x="24" y="362" class="dgm-label">Each arrow is the failure branch. If all four pass, the bug is in presentation or configuration, not in the pipeline.</text>
+          </svg>
+        </div>
+
+        <h2 id="startup">App won’t start</h2>
+        <table>
+          <thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>ModuleNotFoundError: No module named 'hiring'</code></td>
+              <td><code>backend/src</code> is not on <code>sys.path</code> — the package is not installed and <code>PYTHONPATH</code> is unset</td>
+              <td><code>cd backend &amp;&amp; PYTHONPATH=src ../.venv/Scripts/python.exe -m hiring.cli serve</code>, or <code>pip install -e "backend[dev]"</code> once</td>
+            </tr>
+            <tr>
+              <td><code>[Errno 10048] … only one usage of each socket address</code> on 8010</td>
+              <td>Another API, or a previous <code>hiring.cli serve</code>, is already bound</td>
+              <td><code>hiring.cli serve --port 8011</code> and change the Vite proxy target in <code>frontend/vite.config.ts</code> (it hard-codes 8010)</td>
+            </tr>
+            <tr>
+              <td><code>ValidationError … secret must be at least 24 characters</code></td>
+              <td><code>security.jwt_secret</code> or <code>security.field_key</code> is shorter than 24 characters — validated at <code>Settings()</code> construction, so it fails before uvicorn binds</td>
+              <td>Use 32+ random bytes: <code>APP__SECURITY__JWT_SECRET=…</code>, <code>APP__SECURITY__FIELD_KEY=…</code></td>
+            </tr>
+            <tr>
+              <td><code>FileNotFoundError: config/features.yaml</code></td>
+              <td>Configuration root not found — running from a directory outside the repo with no <code>APP_CONFIG_DIR</code></td>
+              <td>Run from the repo, or set <code>APP_CONFIG_DIR=F:/workspace01/hiring_agents/config</code></td>
+            </tr>
+            <tr>
+              <td><code>sqlite3.OperationalError: database is locked</code></td>
+              <td>Two processes writing the same SQLite file (WAL is on, <code>busy_timeout</code> is 5 s)</td>
+              <td>Stop the duplicate server or Streamlit app; one writer per database file</td>
+            </tr>
+            <tr>
+              <td><code>SyntaxError</code> / import errors from pydantic</td>
+              <td>Wrong interpreter — the project requires Python ≥ 3.12</td>
+              <td>Use <code>.venv/Scripts/python.exe</code> (3.12), not a system 3.10/3.11</td>
+            </tr>
+            <tr>
+              <td><code>npm run dev</code> fails or the page cannot reach the API</td>
+              <td>Dependencies not installed, or the SPA is served without the Vite proxy</td>
+              <td><code>cd frontend &amp;&amp; npm install &amp;&amp; npm run dev</code>; open <code>http://localhost:5173</code>, not the built files</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="empty">Empty dashboard or screens</h2>
+        <p>
+          The dashboard is a projection of <code>/analytics/summary</code>, so “empty” usually means
+          “no applications yet”, not “broken”. Distinguish the three cases: no data, no auth, no
+          scheduler.
+        </p>
+        <table>
+          <thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>KPIs all zero, no requisitions listed</td>
+              <td>Database exists but was never seeded — seeding only happens automatically when <code>app.env == "dev"</code></td>
+              <td><code>cd backend &amp;&amp; PYTHONPATH=src ../.venv/Scripts/python.exe -m hiring.cli reset</code> (drops and reseeds)</td>
+            </tr>
+            <tr>
+              <td>Login works, list endpoints return 401</td>
+              <td>Token older than 480 minutes, or minted with a different <code>jwt_secret</code> after a restart</td>
+              <td>Sign in again; keep <code>SECURITY_JWT_SECRET</code> stable across restarts and deployments</td>
+            </tr>
+            <tr>
+              <td>Requisitions visible, pipeline stages empty</td>
+              <td>The requirement was saved as a draft and never launched, so no run and no applications exist</td>
+              <td>Launch the requisition; the JD gate appears in the inbox and sourcing starts after approval</td>
+            </tr>
+            <tr>
+              <td>A run sits in <code>queued</code> forever</td>
+              <td>Scheduler disabled (<code>APP__SCHEDULER__ENABLED=false</code>) or the API was started with <code>--reload</code> and the thread died</td>
+              <td>Restart with the scheduler on; check startup logs for <code>api ready</code></td>
+            </tr>
+            <tr>
+              <td>Signed in as a different tenant and see nothing</td>
+              <td>Only <code>acme</code> has a seeded identity; <code>globex</code> exists to prove isolation</td>
+              <td>Use the seeded <code>acme</code> account, or create a user in the other org as <code>platform_admin</code></td>
+            </tr>
+            <tr>
+              <td>Screens empty only after filtering</td>
+              <td>Stage/status filter or date range excludes everything</td>
+              <td>Clear filters; the empty state is intentional and labelled</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="hn">Hacker News test fails or 429</h2>
+        <p>
+          The HN connector is the only channel that leaves the machine, so it is the only one whose
+          failures are about the network. The probe does a real request to
+          <code>hn.algolia.com</code>; it will fail in an air-gapped or proxy-only environment.
+        </p>
+        <table>
+          <thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>hn: upstream unavailable (HTTP 429)</code> or <code>5xx</code></td>
+              <td>Algolia rate limit or outage. Raised as a <em>transient</em> <code>StepError</code>, so the step retries with backoff up to three attempts, then the run fails</td>
+              <td>Wait and re-test; lower sourcing frequency; do not re-run in a tight loop — the adapter surfaces 429 instead of hammering</td>
+            </tr>
+            <tr>
+              <td><code>hn: no 'Who wants to be hired' thread found</code></td>
+              <td>The monthly thread search returned nothing — usually the first days of a month before the new thread exists</td>
+              <td>Retry later; the failure is transient by design. Sourcing from the previous month’s thread is not automatic</td>
+            </tr>
+            <tr>
+              <td><code>hn: request timed out</code></td>
+              <td>12-second client timeout, corporate proxy, or DNS</td>
+              <td>Test egress with <code>curl https://hn.algolia.com/api/v1/search?query=test</code></td>
+            </tr>
+            <tr>
+              <td><code>hn: request rejected (HTTP 4xx)</code></td>
+              <td>Blocked by a proxy/WAF or a malformed base URL</td>
+              <td>Terminal error — no retry. Fix egress or the connector configuration</td>
+            </tr>
+            <tr>
+              <td>Test passes, but a sync returns zero profiles</td>
+              <td>Not a failure: only top-level comments that carry an email and follow the template are imported, and must-have skills filter the rest</td>
+              <td>Read <code>result.meta</code>: <code>scanned</code>, <code>skipped_no_email</code>, <code>pages</code>. A high scanned / low imported ratio is normal</td>
+            </tr>
+            <tr>
+              <td>Probe works while the connector is disabled, then sync fails</td>
+              <td><code>test</code> deliberately bypasses the enabled check (<code>require_enabled=False</code>); <code>sync</code> does not</td>
+              <td>Enable the connector — see <a href="#connector">connector disabled</a></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="sourcing">No candidates sourced</h2>
+        <p>
+          Sourcing iterates the connectors that are both enabled and available, dedupes by email,
+          then optionally broadens once. Zero candidates almost always means “nothing enabled”, “the
+          skill filter excluded everyone”, or “quota/budget”.
+        </p>
+        <table>
+          <thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Run completes sourcing with <code>sourced: 0</code>, all connectors 0</td>
+              <td>Every candidate connector is disabled — by default only <code>hn</code> and <code>manual</code> are on; partner boards are off without credentials</td>
+              <td>Enable a connector in Job boards, or upload a CSV pool</td>
+            </tr>
+            <tr>
+              <td><code>hn</code> returns 0 while manual returns rows</td>
+              <td>The HN adapter ANDs the requisition’s must-have skills (up to eight, canonicalised) against each post; a niche stack matches nobody</td>
+              <td>Trim must-haves to 1–3 core skills, or rely on the CSV pool for niche roles</td>
+            </tr>
+            <tr>
+              <td>Broadening never helps</td>
+              <td>Broadening only relaxes to the first two must-haves and widens experience by ±2 years; it does not remove the skill filter</td>
+              <td>Edit the requisition criteria, then re-run sourcing (rejection path or a new run)</td>
+            </tr>
+            <tr>
+              <td>Connector returns profiles, run records fewer</td>
+              <td>Dedupe by email hash, plus per-run limit (40 default, 30 per connector)</td>
+              <td>Expected behaviour; check <code>per_connector</code> metrics in the step output</td>
+            </tr>
+            <tr>
+              <td>Quota or cost message in the step output</td>
+              <td><code>used_today</code> hit <code>quota_per_day</code>, or paid profiles exhausted the run budget (LinkedIn $1.10 each)</td>
+              <td>Raise the quota, wait for the daily reset, or raise <code>llm.budget_usd_per_run</code></td>
+            </tr>
+            <tr>
+              <td>Pool has rows, pipeline still empty</td>
+              <td>The <code>manual</code> connector is disabled, or the run predates the import</td>
+              <td>Enable <code>manual</code> and start a new run; the adapter serves every pool row for the tenant (no skill filter, limit 1000)</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="shortlist">Shortlist gate missing or empty</h2>
+        <p>
+          Two different complaints. “Missing” means the run has not reached the gate; “empty” means it
+          did, but nothing cleared the evidence floor. The inbox shows the count explicitly — for
+          example “11 of 23 profiles meet the evidence floor (55/100)”.
+        </p>
+
+        <figure>
+          <div class="shot">
+            <img src="../screenshots/inbox.png" alt="HITL inbox showing a pending shortlist approval for a Data Engineer role with a recruiter role chip, eleven candidate cards with scores, and an Approve 3 button.">
+          </div>
+          <figcaption>
+            A healthy shortlist gate: pending badge, required role chip, evidence-floor summary, ranked
+            candidates with gaps, and the count on the approve button. Zero candidates here — or an
+            approve button that returns 422 — is the “empty gate” case below.
+          </figcaption>
+        </figure>
+
+        <table>
+          <thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Run status <code>waiting_children</code> at <code>join_candidates</code>, no gate yet</td>
+              <td>Per-candidate child runs are still parsing/matching/screening; the join waits for all of them, with a 30-minute timeout</td>
+              <td>Open the parent run → child runs; retry failed children. The gate appears when none are pending</td>
+            </tr>
+            <tr>
+              <td>Gate exists, <code>payload.candidates</code> is empty, approve returns <code>422 select at least one candidate to approve</code></td>
+              <td>No application reached the floor (<code>matching.min_score_to_recommend</code>, default 55). Approving a shortlist requires a selection by design</td>
+              <td>Reject the gate and re-source with better criteria, or lower the floor in <code>config/app.yaml</code> and restart</td>
+            </tr>
+            <tr>
+              <td>Only a few candidates, all below the cap</td>
+              <td><code>matching.max_shortlist</code> is 12; the shortlist is the top N above the floor</td>
+              <td>Expected; the cap is a review-load control, not a bug</td>
+            </tr>
+            <tr>
+              <td>No shortlist node at all in the run</td>
+              <td>An earlier step failed terminally (sourcing retries exhausted, configuration error) so the run is <code>FAILED</code></td>
+              <td>Read the run’s error and event log; fix the cause then <code>POST /workflows/runs/{id}/retry</code> (needs <code>sim:run</code>)</td>
+            </tr>
+            <tr>
+              <td>Requisition shows no pipeline after approval</td>
+              <td>The JD gate was rejected — the workflow routes back to <code>intake</code> and the requisition stays in draft until re-drafted</td>
+              <td>Re-submit the requirement; the old run remains as history</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="approvals">Approval 403 / 409 / 422</h2>
+        <p>
+          The decision endpoint enforces tenant, state, role, payload hash and per-kind rules in that
+          order, so the status code tells you which check failed.
+        </p>
+        <table>
+          <thead><tr><th>Response</th><th>Meaning in code</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>403 forbidden — role cannot decide jd_approval: ['hiring_manager', 'ta_lead']</code></td>
+              <td>Your roles are not in <code>APPROVAL_ROLES[kind]</code></td>
+              <td>Sign in as a role that can decide that gate; <code>platform_admin</code> bypasses the check</td>
+            </tr>
+            <tr>
+              <td><code>403 forbidden — missing permission: approval:decide</code></td>
+              <td>Role lacks the permission entirely (interviewer, auditor)</td>
+              <td>Expected. Interviewers give feedback; they do not decide gates</td>
+            </tr>
+            <tr>
+              <td>403 after a role change</td>
+              <td>Roles are read from the JWT, not the database</td>
+              <td>Sign out and in again to get a new token</td>
+            </tr>
+            <tr>
+              <td><code>404 not_found</code> for an approval you can see in another window</td>
+              <td>The approval belongs to a different tenant; lookups are org-scoped</td>
+              <td>Check the org in the token (Administration shows <code>tenant: acme</code>)</td>
+            </tr>
+            <tr>
+              <td><code>409 conflict — approval already approved</code></td>
+              <td>The row is no longer <code>PENDING</code>/<code>ESCALATED</code> — double submit or a second tab</td>
+              <td>Refresh the inbox; decisions are final and audited</td>
+            </tr>
+            <tr>
+              <td><code>409 conflict — approval payload changed since it was raised; re-request approval</code></td>
+              <td>The recomputed <code>payload_hash</code> no longer matches — the underlying requisition/shortlist moved after the gate was raised</td>
+              <td>Cancel or reject and let the workflow re-raise the gate; never edit data behind an open gate</td>
+            </tr>
+            <tr>
+              <td><code>409 conflict — headcount filled — no positions remain to release this offer</code></td>
+              <td>Released offers already equal <code>requisition.positions</code></td>
+              <td>Expected guard. Close the requisition or raise positions deliberately</td>
+            </tr>
+            <tr>
+              <td>An approval disappeared from the inbox after its SLA</td>
+              <td>It was escalated by the scheduler. The inbox, dashboard and bell all request <code>status=pending</code>, which excludes <code>ESCALATED</code></td>
+              <td>Fetch it directly: <code>GET /api/v1/approvals?status=all</code>, then decide by id — the decision endpoint accepts <code>PENDING</code> and <code>ESCALATED</code></td>
+            </tr>
+            <tr>
+              <td><code>422 validation_failed — select at least one candidate to approve</code></td>
+              <td>Shortlist approval sent with an empty or foreign <code>selected</code> list</td>
+              <td>Select from the presented candidates only; see <a href="#shortlist">empty gate</a></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="budget">Run paused for budget</h2>
+        <p>
+          <code>PAUSED_BUDGET</code> is a deliberate stop, not a crash. The run detail shows
+          <code>budget.exceeded</code> with the usage and the limit that tripped.
+        </p>
+        <table>
+          <thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Status <code>paused_budget</code>, usage tokens ≥ 60 000</td>
+              <td>Token budget per run (<code>llm.budget_tokens_per_run</code>)</td>
+              <td><code>resume-budget</code> does <b>not</b> raise tokens — it only adds $0.50 to <code>max_cost_usd</code>. Raise the token limit in config and start a new run, or pass an explicit budget at launch</td>
+            </tr>
+            <tr>
+              <td>Usage cost ≥ $0.75</td>
+              <td>Cost budget (<code>llm.budget_usd_per_run</code>); paid connectors charge per profile at sourcing</td>
+              <td><code>POST /workflows/runs/{id}/resume-budget</code> adds $0.50 per call (needs <code>sim:run</code>) and is audited as <code>run.budget_raised</code></td>
+            </tr>
+            <tr>
+              <td>Run started more than an hour ago, few tokens used</td>
+              <td>Wall-clock limit (3600 s) in the run budget</td>
+              <td>Neither resume nor a cost bump fixes this; the run must be retried after the cause (usually a long signal wait) is resolved</td>
+            </tr>
+            <tr>
+              <td>Pauses again immediately after resume</td>
+              <td>The tripped limit was not cost — a token or wall-clock breach will re-trip on the next tick</td>
+              <td>Read which field in <code>budget.exceeded</code> exceeded its cap, then change that limit</td>
+            </tr>
+            <tr>
+              <td>Repeated pauses on one node</td>
+              <td>An agent is being called with an oversized context, or retrying inside the same budget</td>
+              <td>Check the step input size and the agent’s <code>max_tokens</code> in <code>config/agents.yaml</code></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="streamlit">Streamlit Cloud differences and reboots</h2>
+        <p>
+          <code>streamlit_app.py</code> is a different front end over the same API, not the React app.
+          It starts FastAPI in a background thread on <code>127.0.0.1:8765</code> and keeps SQLite in
+          <code>/tmp</code>. Expect behaviour that looks like data loss but is the platform.
+        </p>
+        <table>
+          <thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Everything is empty after a reboot or redeploy</td>
+              <td>Ephemeral filesystem: the SQLite file in <code>/tmp</code> is discarded and reseeded on the next boot</td>
+              <td>Expected on Community Cloud. For persistence set <code>DATABASE_URL</code> to managed Postgres and add <code>psycopg[binary]</code></td>
+            </tr>
+            <tr>
+              <td>All users logged out, or “invalid token”</td>
+              <td>Without <code>SECURITY_JWT_SECRET</code> in secrets, a new random key is generated per boot</td>
+              <td>Set <code>SECURITY_JWT_SECRET</code> (and <code>SECURITY_FIELD_KEY</code>) in App → Settings → Secrets</td>
+            </tr>
+            <tr>
+              <td>Candidates show garbled emails or 500s after a redeploy with an external database</td>
+              <td><code>SECURITY_FIELD_KEY</code> changed while ciphertext persisted</td>
+              <td>Restore the previous key; see <a href="#cipher">database stopped decrypting</a></td>
+            </tr>
+            <tr>
+              <td>URL is public / anyone can open the app</td>
+              <td>Community Cloud URLs are public; the app gate is <code>ACCESS_CODE</code>, not authentication</td>
+              <td>Set <code>ACCESS_CODE</code>, keep demo data synthetic, never put real candidate PII in it</td>
+            </tr>
+            <tr>
+              <td>UI looks nothing like the screenshots</td>
+              <td>Streamlit cannot serve the React SPA; it renders a hub/boards view over the same endpoints</td>
+              <td>Use <code>frontend/</code> with Vite for the full product UI</td>
+            </tr>
+            <tr>
+              <td>App sleeps, runs appear frozen</td>
+              <td>Idle apps are put to sleep; the in-process scheduler resumes on wake</td>
+              <td>Wake the app; in-flight runs continue from their next <code>next_run_at</code></td>
+            </tr>
+            <tr>
+              <td>Port already in use inside the container</td>
+              <td><code>TALENTORIGIN_PORT</code> collision or a stale process</td>
+              <td>Set <code>TALENTORIGIN_PORT</code> and redeploy</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="connector">Connector disabled</h2>
+        <table>
+          <thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>500 configuration_error — naukri: connector is disabled; enable it before testing or syncing</code></td>
+              <td><code>sync</code> calls the adapter with <code>require_enabled=True</code></td>
+              <td>Enable it: <code>PATCH /api/v1/sourcing/connectors/{key}</code> with <code>{"enabled": true}</code>, or the Job boards toggle (audited as <code>connector.toggled</code>)</td>
+            </tr>
+            <tr>
+              <td>The same error text appears during a <em>test</em></td>
+              <td>It cannot — <code>test</code> uses <code>require_enabled=False</code>. If you see it, you are calling sync or the catalog view</td>
+              <td>Re-check which button you pressed; a passing test does not enable the connector</td>
+            </tr>
+            <tr>
+              <td>Live mode selected, probe fails with a configuration error</td>
+              <td>Live adapters fail closed without credentials — base URL + API key, or OAuth client id/secret</td>
+              <td>Fill the wizard and save; the secret is encrypted and returned only as <code>****last4</code></td>
+            </tr>
+            <tr>
+              <td><code>422 unsupported mode</code> / <code>404 unknown connector</code></td>
+              <td>Mode not in <code>simulated|sandbox|live</code>, or the key is not in the catalog</td>
+              <td>Use a catalog key (<code>hn</code>, <code>manual</code>, <code>naukri</code>, <code>linkedin</code>, <code>indeed</code>, <code>internal</code>, <code>referrals</code>)</td>
+            </tr>
+            <tr>
+              <td>Connector enabled but sourcing still skips it</td>
+              <td>The sourcing agent iterates <em>available</em> sources; a connector failing its configuration check is excluded silently (and counted as 0)</td>
+              <td>Run <code>POST /sourcing/connectors/{key}/test</code> and fix the failing check</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="csv">CSV import rejects rows</h2>
+        <p>
+          Import is forgiving about column names and strict about email, because outreach needs a
+          channel. The response always reports <code>imported</code>, <code>updated</code>,
+          <code>skipped</code>, <code>errors</code> (first 50) and <code>pool_size</code>.
+        </p>
+        <table>
+          <thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>422 no rows supplied</code></td>
+              <td>Empty file or <code>{"rows": []}</code></td>
+              <td>Send at least one row; the UI upload posts parsed rows, not the raw file</td>
+            </tr>
+            <tr>
+              <td>Row rejected: <code>missing or invalid email</code></td>
+              <td>No email, or it fails the format check. Rows without a valid address are skipped by design</td>
+              <td>Fix the address; one bad row does not abort the import</td>
+            </tr>
+            <tr>
+              <td>Row rejected: <code>duplicate email in upload</code></td>
+              <td>The same email appears twice in the file (case-insensitive fingerprint)</td>
+              <td>Keep one row; duplicates against <em>existing</em> rows are updated instead, not rejected</td>
+            </tr>
+            <tr>
+              <td><code>422 import at most 5000 rows per upload</code></td>
+              <td>Hard cap per request</td>
+              <td>Split the file</td>
+            </tr>
+            <tr>
+              <td>Name, title or experience fields come through empty</td>
+              <td>Header not in the accepted aliases: <code>name</code>/<code>full_name</code>, <code>title</code>/<code>current_title</code>, <code>employer</code>/<code>current_employer</code>, <code>experience</code>/<code>total_experience</code>, <code>notice</code>/<code>notice_days</code>, <code>resume</code>/<code>resume_text</code></td>
+              <td>Rename the columns; <code>skills</code> and <code>domains</code> accept comma or semicolon lists</td>
+            </tr>
+            <tr>
+              <td><code>403</code> on import</td>
+              <td>Import requires <code>requisition:update</code> (recruiter, ta_lead, admin)</td>
+              <td>Use an account with that permission; auditor cannot import</td>
+            </tr>
+            <tr>
+              <td>Import succeeds, candidates never appear in a pipeline</td>
+              <td><code>manual</code> connector disabled, or the run started before the upload</td>
+              <td>Enable <code>manual</code> and launch a new run; existing runs do not retro-source</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="cipher">Database stopped decrypting after a key change</h2>
+        <p>
+          Every encrypted value carries the fixed prefix <code>enc1:</code> and is bound to
+          <code>sha256(security.field_key)</code>. There is no key id and no rotation path, so a new
+          key simply cannot read old ciphertext.
+        </p>
+        <table>
+          <thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>500 internal_error</code> on <code>/candidates</code> and <code>/candidates/{id}</code></td>
+              <td>Decrypt fails: <code>UnicodeDecodeError</code> with the keystream fallback, <code>InvalidTag</code> if <code>cryptography</code> is installed</td>
+              <td>Restore the previous <code>APP__SECURITY__FIELD_KEY</code>; confirm with the log line’s trace id</td>
+            </tr>
+            <tr>
+              <td>Emails render as mojibake instead of failing</td>
+              <td>Fallback cipher has no authentication tag, so a wrong key can decode to garbage that is still valid UTF-8</td>
+              <td>Same fix — restore the key. Treat any suspiciously garbled contact data as a key mismatch, not a data-entry bug</td>
+            </tr>
+            <tr>
+              <td>Connector probes and syncs error after a key change</td>
+              <td><code>api_key_enc</code> / client secrets are encrypted with the same key</td>
+              <td>Re-enter the credentials, or restore the old key first</td>
+            </tr>
+            <tr>
+              <td>Fresh clone, existing database will not open</td>
+              <td>A new random key was generated (Streamlit boot, or a new <code>.env</code>)</td>
+              <td>Use a fixed key per environment; for local dev, <code>hiring.cli reset</code> is acceptable and drops the data</td>
+            </tr>
+            <tr>
+              <td>Need to rotate the key deliberately</td>
+              <td>No tooling exists</td>
+              <td>Stop the API, back up the file, run a one-off script that decrypts every <code>enc1:</code> field with the old key and re-encrypts with the new one, then switch the key. Test the restore first</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="evidence">Where the evidence lives</h2>
+        <table>
+          <thead><tr><th>Question</th><th>Look here</th></tr></thead>
+          <tbody>
+            <tr><td>Is the process healthy?</td><td><code>GET /healthz</code>, <code>GET /readyz</code> (503 when the database is unreachable), <code>GET /metrics</code></td></tr>
+            <tr><td>Why did this request fail?</td><td>Response header <code>x-trace-id</code>, problem+json <code>trace_id</code>, then logs filtered by that id</td></tr>
+            <tr><td>What did the engine do?</td><td>Run detail → event log (<code>run.created</code>, <code>step.started</code>, <code>step.succeeded</code>, <code>budget.exceeded</code>, <code>approval.requested</code>) with monotonic sequence</td></tr>
+            <tr><td>What was the step’s input and output?</td><td><code>workflow_steps</code> via the run detail JSON — input payload, output, attempt, epoch, idempotency key</td></tr>
+            <tr><td>Who changed what?</td><td><code>GET /api/v1/admin/audit</code> (needs <code>audit:read</code>), newest first, with before/after hashes and actor id</td></tr>
+            <tr><td>Is the connector configured?</td><td><code>GET /sourcing/connectors</code> → <code>health</code>, <code>last_test_status</code>, <code>last_error</code>, masked key</td></tr>
+            <tr><td>What is the sourcing mix?</td><td>Run detail → sourcing step output <code>per_connector</code> counts and <code>scanned</code>/<code>skipped_no_email</code> in the adapter meta</td></tr>
+          </tbody>
+        </table>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

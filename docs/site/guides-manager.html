@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hiring manager guide · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+  <style>
+    figure.annot .shot { position: relative; }
+    figure.annot .pin {
+      position: absolute; z-index: 2; transform: translate(-50%, -50%);
+      min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
+      display: grid; place-items: center; font-family: inherit; font-size: 11px; font-weight: 750;
+      color: #fff; background: #5b4cf0; border: 2px solid #fff;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, .35); pointer-events: none;
+    }
+    figure.annot figcaption b { color: var(--ink); }
+  </style>
+</head>
+<body data-page="guides-manager.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">User guides</div>
+        <h1>Hiring manager guide: the four decisions that are yours</h1>
+        <p class="lede">
+          The pipeline runs itself until a judgement needs an accountable human. For you that is JD and
+          criteria approval, the shortlist conversation, the hiring decision after interview, and offer
+          approval. This page covers what each gate actually contains, how to read the scores and gaps behind
+          it, what escalation does, and where a rejection sends the run.
+        </p>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#what-you-own">What you own — and what you don't</a>
+          <a href="#getting-to-work">Finding your gates</a>
+          <a href="#jd-approval">1. JD and criteria approval</a>
+          <a href="#reading-scores">Reading scores, gaps and confidence</a>
+          <a href="#shortlist-review">2. Shortlist review</a>
+          <a href="#hiring-decision">3. Hiring decision and scorecards</a>
+          <a href="#offer-approval">4. Offer approval</a>
+          <a href="#sla-escalation">SLA and escalation behaviour</a>
+          <a href="#rejection-paths">Rejection paths</a>
+          <a href="#troubleshooting">Troubleshooting</a>
+        </div>
+
+        <h2 id="what-you-own">What you own — and what you don't</h2>
+        <table>
+          <thead><tr><th>Decision</th><th>Gate kind</th><th>You can decide?</th><th>What approval commits</th></tr></thead>
+          <tbody>
+            <tr><td>Job description and screening criteria</td><td><code>jd_approval</code></td><td>Yes — gate is addressed to hiring_manager</td><td>The must-haves, knockouts and questions become the scoring and screening contract for every candidate.</td></tr>
+            <tr><td>Shortlist</td><td><code>shortlist_approval</code></td><td><b>No</b> — recruiter and ta_lead only</td><td>Who gets contacted. You review and challenge; the recruiter holds the pen.</td></tr>
+            <tr><td>Hiring decision</td><td><code>hiring_decision</code></td><td>Yes</td><td>The panel packet is accepted and an offer is drafted.</td></tr>
+            <tr><td>Compensation and release</td><td><code>offer_approval</code></td><td>Yes</td><td>The letter leaves the system and preboarding can start.</td></tr>
+          </tbody>
+        </table>
+        <p>
+          Two boundaries are easy to get wrong. The shortlist gate is <em>not</em> yours: a manager-role
+          account sees the candidates, the gaps and the score, but the Approve button is disabled with “Your
+          role cannot decide this gate”. And you cannot edit the JD in place — the agent drafts versions, and a
+          rejection is how you ask for another one.
+        </p>
+
+        <div class="callout info"><span class="ic">i</span><p>
+          The demo identity <code>ramworkhub@gmail.com</code> / <code>password</code> holds all six roles,
+          including platform_admin, so every button is live. That is convenient for a walkthrough and useless
+          for testing a role boundary — use a second account for that.
+        </p></div>
+
+        <h2 id="getting-to-work">Finding your gates</h2>
+        <p>
+          Gates reach you in one place: the HITL inbox at <code>/approvals</code>. The notification bell carries
+          the pending count; the requisition page carries a <code>Review approval →</code> button whenever that
+          requirement has a pending gate. Email is simulated in this build, so nothing will arrive in a real
+          mailbox — the inbox is the channel.
+        </p>
+        <ol class="steps">
+          <li><b>Open <code>/approvals</code></b> — four KPIs: Pending, Escalated, You can decide, Oldest.</li>
+          <li><b>Read the card header</b> — title, subject (role · location, or candidate · role), gate kind, due time and the role the gate is addressed to.</li>
+          <li><b>Use <code>Run →</code></b> — opens the run explorer for the workflow behind the gate: timeline, child runs, approvals and the persisted context the decision will be applied to.</li>
+          <li><b>Decide with a note</b> — optional in the API, indispensable in practice: it is what the next reader, and the audit trail, has instead of a conversation.</li>
+        </ol>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/inbox.png" alt="HITL inbox showing KPIs and a shortlist approval card with candidates">
+            <span class="pin" aria-hidden="true" style="left:81.5%;top:19.5%">1</span>
+            <span class="pin" aria-hidden="true" style="left:35%;top:26.5%">2</span>
+            <span class="pin" aria-hidden="true" style="left:33%;top:32.5%">3</span>
+            <span class="pin" aria-hidden="true" style="left:88.5%;top:19.5%">4</span>
+          </div>
+          <figcaption>
+            <b>① Role badge</b> — <code>recruiter</code> on this shortlist gate is the honest answer to “why is Approve greyed out for me?”.
+            <b>② Summary</b> — “11 of 23 profiles meet the evidence floor (55/100); top 11 proposed for review” is the agent’s own account of who it skipped.
+            <b>③ Evidence in the gate</b> — name, title, location, notice, matched skills and the amber gap line are the same strings the matcher produced.
+            <b>④ Run</b> — opens the run explorer for the workflow behind the gate, including the event stream and the context the decision applies to.
+          </figcaption>
+        </figure>
+
+        <h2 id="jd-approval">1. JD and criteria approval</h2>
+        <p>
+          This is the highest-leverage decision in the pipeline. Everything downstream — match weights, the
+          evidence floor, screening flags, the Boolean query, even what the outreach message claims — is derived
+          from the packet you approve here.
+        </p>
+        <ol class="steps">
+          <li><b>Read the summary as a candidate would</b> — the JD agent rewrites the brief into a description; if it overstates scope or seniority, reject now, not after sourcing.</li>
+          <li><b>Audit the must-haves</b> — must-have skills carry 35% of the score. Six must-haves on a five-year role is a filter that will return nothing; three or four specific ones is a shortlist.</li>
+          <li><b>Read the knockouts</b> — these become screening failures, not score deductions. A knockout you cannot defend in a rejection conversation should not be in the packet.</li>
+          <li><b>Read the screening questions</b> — they are what the outreach step asks the candidate, so they must be answerable in a message, not an interview.</li>
+          <li><b>Check band and notice against reality</b> — the experience range and notice preference are passed into matching; a 60-day preference with a 30-day market produces noise, not candidates.</li>
+          <li><b>Approve, or reject with the specific change</b> — a rejection restarts intake with your note and raises a fresh gate; say “drop Kafka from must-haves, it is nice-to-have” rather than “not good”.</li>
+        </ol>
+
+        <div class="callout ok"><span class="ic">✓</span><p>
+          <b>What happens next (approve).</b> The requisition moves to <b>Sourcing</b>, the sourcing agent queries
+          the enabled boards, every profile is screened in its own child run, and the shortlist agent proposes up
+          to 12 candidates who clear the 55/100 evidence floor. Your next gate is <code>hiring_decision</code>,
+          hours later, not minutes.
+        </p></div>
+
+        <div class="callout warn"><span class="ic">!</span><p>
+          <b>What happens next (reject).</b> <code>on_reject: intake</code> — the run goes back to the intake
+          agent with an incremented epoch, the JD is re-drafted with your note in context, and a new
+          <code>jd_approval</code> is raised. Nothing is sourced in the meantime. The SLA clock resets; the old
+          gate stays in the audit trail as rejected.
+        </p></div>
+
+        <h2 id="reading-scores">Reading scores, gaps and confidence</h2>
+        <p>
+          A match score is a weighted measure of how much job-relevant evidence the profile contains. It is not a
+          probability of success and the product says so in the candidate drawer: “weighted score, not hire
+          probability”. The weights come from <code>config/app.yaml</code>:
+        </p>
+        <table>
+          <thead><tr><th>Criterion</th><th>Weight</th><th>What moves it</th></tr></thead>
+          <tbody>
+            <tr><td>Must-have skills</td><td>35%</td><td>Share of approved must-haves evidenced in the résumé or profile skills.</td></tr>
+            <tr><td>Relevant experience</td><td>20%</td><td>Distance from the approved min–max band; inside the band scores best.</td></tr>
+            <tr><td>Domain</td><td>15%</td><td>Stated domain overlap (for example BFSI); absent domain scores 0 when domains are required.</td></tr>
+            <tr><td>Responsibilities</td><td>15%</td><td>Text overlap between the JD responsibilities and the résumé.</td></tr>
+            <tr><td>Location</td><td>10%</td><td>Exact location, same metro, or remote/hybrid tolerance.</td></tr>
+            <tr><td>Notice period</td><td>5%</td><td>Notice at or under preference scores full; longer decays, never to zero.</td></tr>
+          </tbody>
+        </table>
+        <p>
+          Bands are fixed: <b>strong match</b> at 75 and above, <b>match</b> from 55, <b>hold</b> below 55 — the
+          same 55 that forms the evidence floor in the shortlist gate. <b>Confidence</b> is a separate number
+          (0–100% in the drawer): the mean of parse confidence and profile completeness. It answers “how much do
+          we trust the extraction”, not “how good is the candidate”.
+        </p>
+        <ul>
+          <li><b>High score, low confidence</b> — treat the score as provisional. The résumé was thin or badly structured; ask for a CV before the panel spends an hour.</li>
+          <li><b>Low score, strong gaps on one axis</b> — read the breakdown. A 62 driven by a missing must-have is a different conversation from a 62 driven by location.</li>
+          <li><b>Gaps are literal</b> — “No evidence for must-have skills: Kafka, AWS” means the text did not contain them. It does not mean the person cannot do it.</li>
+          <li><b>Review flags</b> — <code>skill_gap</code>, <code>experience_below_minimum</code>, <code>notice_period_N_days</code>, <code>low_parse_confidence</code>, <code>location_mismatch</code>. A candidate can pass with flags (<code>needs_review</code>) or fail outright when experience is more than a year under, or half the must-haves are missing.</li>
+        </ul>
+
+        <div class="callout info"><span class="ic">i</span><p>
+          Scores are only comparable inside one requisition. Two roles with different must-haves produce two
+          different rubrics, so “82 here, 74 there” is not a ranking of people.
+        </p></div>
+
+        <h2 id="shortlist-review">2. Shortlist review</h2>
+        <p>
+          The shortlist gate is the recruiter’s to decide, but the review is shared. What you are looking for is
+          not “the top three” — it is whether the slate is shaped like the role.
+        </p>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/pipeline.png" alt="Requisition pipeline board with stat cards, stage counts and screened candidate cards">
+            <span class="pin" aria-hidden="true" style="left:39.3%;top:4%">1</span>
+            <span class="pin" aria-hidden="true" style="left:29%;top:25.5%">2</span>
+            <span class="pin" aria-hidden="true" style="left:40%;top:44.5%">3</span>
+            <span class="pin" aria-hidden="true" style="left:35%;top:52.5%">4</span>
+          </div>
+          <figcaption>
+            <b>① Live node</b> — <code>live · gate shortlist</code> means the machine has finished its pass and is waiting on a human; <code>Review approval →</code> is beside it.
+            <b>② Portfolio cards</b> — Sourced, Shortlisted (human-approved), In conversation, Pipeline status. “0 shortlisted” with 29 sourced is a gate waiting, not a failure.
+            <b>③ Stage counts</b> — <code>Screened 26</code> against <code>Sourced 0</code> is normal: the chips count current stage, not cumulative history.
+            <b>④ Candidate cards</b> — score, top matched skills, location · notice and a <code>review</code> flag; the card is a summary, the drawer is the evidence.
+          </figcaption>
+        </figure>
+
+        <ol class="steps">
+          <li><b>Open the requisition, stay on Pipeline</b> — the board sorts each stage by score, so the shape of the slate is visible before you open anything.</li>
+          <li><b>Check the distribution</b> — a wall of 55–60s usually means the brief is too broad or the pool is thin; three 80s and nothing else means the band is too narrow. Either is a conversation with the recruiter, not a reason to approve blindly.</li>
+          <li><b>Open two or three cards, not all of them</b> — read the breakdown and the gap line. If the top candidate’s gap is fatal, the problem is the criteria, and the fix is upstream.</li>
+          <li><b>Challenge in the open gate</b> — add your objection to the decision note or message the recruiter; the recruiter ticks the boxes. Do not ask for a manual stage change to simulate a shortlist.</li>
+          <li><b>Watch the requisition status</b> — it flips to <b>Outreach</b> when the recruiter approves, which is your cue that messages are about to be drafted.</li>
+        </ol>
+
+        <div class="callout ok"><span class="ic">✓</span><p>
+          <b>What happens next.</b> Approved candidates move to <b>Shortlisted</b>, outreach drafts are raised for
+          a second recruiter gate, and on approval each candidate gets a conversation run. Replies are classified;
+          interested or negotiating candidates get a proposed interview slot.
+        </p></div>
+
+        <h2 id="hiring-decision">3. Hiring decision and scorecards</h2>
+        <p>
+          The panel records a structured scorecard on the interview: <b>Technical</b>, <b>Communication</b> and
+          <b>Domain</b>, each 1–5, plus one outcome — <b>proceed</b>, <b>hold</b> or <b>reject</b> — and notes.
+          Recording it completes the interview and signals the run; the interview-intelligence agent summarises
+          the packet and raises <code>hiring_decision</code> within seconds.
+        </p>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/hiring-decision.png" alt="Hiring decision gate with candidate, recommendation, scorecard bars, strengths and concerns">
+            <span class="pin" aria-hidden="true" style="left:90.5%;top:47.8%">1</span>
+            <span class="pin" aria-hidden="true" style="left:30%;top:55.5%">2</span>
+            <span class="pin" aria-hidden="true" style="left:30%;top:64.5%">3</span>
+            <span class="pin" aria-hidden="true" style="left:91%;top:75.5%">4</span>
+          </div>
+          <figcaption>
+            <b>① Recommendation</b> — the panel’s recorded outcome, not the matcher’s recommendation. <code>proceed</code> here means the interviewers said so.
+            <b>② Scorecard</b> — one bar per criterion with the raw /5 and the average; the bars are coloured at 4+ (ok) and below 3 (warn).
+            <b>③ Strengths and concerns</b> — extracted from the scorecard; “none recorded” is information too, especially on a reject.
+            <b>④ Decision note and buttons</b> — the note goes into the audit trail with your user id; Approve drafts the offer, Reject ends the run.
+          </figcaption>
+        </figure>
+
+        <p><b>How to read the scorecard.</b> The numbers are the panel’s, and the system does not average them into a
+        verdict. A working rubric — not something the product enforces:</p>
+        <table>
+          <thead><tr><th>Score</th><th>Reading</th><th>What to do with it</th></tr></thead>
+          <tbody>
+            <tr><td>5</td><td>Strong, specific evidence in the interview</td><td>Ask what the evidence was; a 5 with no example is a halo score.</td></tr>
+            <tr><td>4</td><td>Meets the bar with minor gaps</td><td>Normal hire signal if the other two criteria agree.</td></tr>
+            <tr><td>3</td><td>Mixed or untested</td><td>The deciding question: was it not asked, or asked and answered weakly?</td></tr>
+            <tr><td>2</td><td>Below bar, coachable maybe</td><td>Only viable if another criterion is exceptional and the gap is trainable.</td></tr>
+            <tr><td>1</td><td>Absent or contradicted</td><td>Treat as a no unless the role genuinely does not need it.</td></tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><b>Spread beats average</b> — 5/5/2 and 4/4/4 average the same; the first is a specialist bet, the second a generalist.</li>
+          <li><b>Hold is a real outcome</b> — it means “not now, or not without another signal”. Approving a hold turns a panel caveat into an offer.</li>
+          <li><b>Reject with a note that names the gap</b> — the candidate record and the audit both keep it; the next requisition benefits.</li>
+        </ul>
+
+        <ol class="steps">
+          <li><b>Read the packet top to bottom</b> — candidate, role, notice, expected CTC, recommendation, each criterion with evidence, strengths, concerns, summary.</li>
+          <li><b>Cross-check the average against the bars</b> — the average is computed from the three scores; a missing criterion shows as “no criterion scores were included”.</li>
+          <li><b>Approve</b> — the offer agent drafts CTC (candidate’s expected CTC), an 85/15 fixed/variable breakup and the letter, then raises <code>offer_approval</code>.</li>
+          <li><b>Reject</b> — the run ends as <code>cancelled</code> at <code>end_rejected</code>. Record the candidate-level rejection from the application drawer if you want the stage to reflect the decision.</li>
+        </ol>
+
+        <div class="callout ok"><span class="ic">✓</span><p>
+          <b>What happens next (approve).</b> A compensation gate appears immediately, addressed to ta_lead
+          (hiring_manager may also decide). No letter is released until that gate is approved.
+        </p></div>
+
+        <h2 id="offer-approval">4. Offer approval</h2>
+        <p>
+          The compensation gate shows annual CTC, the fixed/variable split and the full letter text. Read all
+          three; the release is a one-way action.
+        </p>
+        <ol class="steps">
+          <li><b>Check CTC against the requisition band</b> — the draft uses the candidate’s expected CTC. Nothing in the offer agent clamps it to the approved salary range, so this check is yours.</li>
+          <li><b>Check the split</b> — the default is 85% fixed, 15% variable. A candidate who negotiated a different structure needs the draft corrected before approval, not after release.</li>
+          <li><b>Read the letter</b> — it is the text that will be sent; placeholders, wrong title or a missing start date are cheapest to fix here.</li>
+          <li><b>Check headcount</b> — release is refused when released offers already equal positions (“headcount filled — no positions remain to release this offer”).</li>
+          <li><b>Approve</b> — offer status becomes <b>released</b>, the letter is emailed through the simulated provider, and the release is audited with your identity.</li>
+        </ol>
+
+        <div class="callout ok"><span class="ic">✓</span><p>
+          <b>What happens next (approve).</b> In the in-conversation path the preboarding agent runs:
+          checklist, document request, joining instructions, then the application is marked <b>hired</b>.
+          When hires equal positions the requisition auto-closes and the remaining applications are rejected as
+          <code>headcount_filled</code>.
+        </p></div>
+
+        <div class="callout bad"><span class="ic">×</span><p>
+          <b>What happens next (reject).</b> The offer is marked <code>withdrawn</code> and the run ends as
+          <code>cancelled</code> at <code>end_offer_declined</code>. There is no “send back for edits” branch —
+          a rejection withdraws the draft. If you only want a different number, ask the recruiter to re-draft
+          rather than rejecting the compensation gate.
+        </p></div>
+
+        <h2 id="sla-escalation">SLA and escalation behaviour</h2>
+        <p>
+          Every gate is time-boxed by the workflow definition. The scheduler ticks on a short interval
+          (2 seconds in <code>config/app.yaml</code>), finds pending approvals past <code>due_at</code> and flips
+          them to <b>escalated</b>.
+        </p>
+        <table>
+          <thead><tr><th>Gate</th><th>SLA</th><th>Addressed to</th><th>What a breach means</th></tr></thead>
+          <tbody>
+            <tr><td><code>jd_approval</code></td><td>24 h</td><td>hiring_manager</td><td>Sourcing has not started; the requirement is idle.</td></tr>
+            <tr><td><code>shortlist_approval</code></td><td>48 h</td><td>recruiter</td><td>No candidate has been contacted; the sourced pool ages.</td></tr>
+            <tr><td><code>outreach_approval</code></td><td>24 h</td><td>recruiter</td><td>Drafts sit unsent; candidates go cold.</td></tr>
+            <tr><td><code>interview_confirm</code></td><td>12 h</td><td>recruiter</td><td>The slot is unconfirmed; the candidate has no invite.</td></tr>
+            <tr><td><code>hiring_decision</code></td><td>48 h</td><td>hiring_manager</td><td>No offer is drafted; the candidate is in limbo after a full panel.</td></tr>
+            <tr><td><code>offer_approval</code></td><td>48 h</td><td>ta_lead</td><td>Compensation is unreleased; the hire is not closed.</td></tr>
+          </tbody>
+        </table>
+
+        <div class="callout warn"><span class="ic">!</span><p>
+          <b>Escalation is a status, not a reassignment and not an auto-approval.</b> The scheduler sets
+          <code>status = escalated</code>, stamps <code>escalated_at</code> and appends
+          <code>approval.escalated</code> to the run’s event stream. The run stays parked on the gate, the SLA is
+          not extended, and nobody is paged because there is no notification transport in this build.
+        </p></div>
+
+        <p>
+          There is a sharper consequence. The inbox queries approvals with <code>status = pending</code> only, so
+          an escalated gate disappears from <code>/approvals</code> and from the “Escalated” KPI (which counts
+          within that pending list). The requisition’s <b>Approvals</b> tab still shows it, but its
+          <code>Decide</code> link is rendered only for pending items. In practice, an escalated gate is recovered
+          through the API (<code>POST /api/v1/approvals/&lt;id&gt;/decide</code> with <code>{"approved": true}</code>), not by clicking.
+        </p>
+
+        <div class="callout bad"><span class="ic">×</span><p>
+          Treat a breach as an incident. Do not let a gate sit over a weekend and then look for it in the inbox:
+          the escalation event in the run timeline is the only in-product notice. Decide inside the SLA.
+        </p></div>
+
+        <h2 id="rejection-paths">Rejection paths</h2>
+        <p>
+          A rejection is not one behaviour. The workflow definition decides where the run goes, and the
+          candidate record is not always updated for you.
+        </p>
+        <table>
+          <thead><tr><th>Gate rejected</th><th>Run goes to</th><th>Run outcome</th><th>Candidate / requirement effect</th></tr></thead>
+          <tbody>
+            <tr><td><code>jd_approval</code></td><td><code>intake</code> (re-draft)</td><td>Continues</td><td>New JD version and a fresh gate; nothing sourced.</td></tr>
+            <tr><td><code>shortlist_approval</code></td><td><code>end_cancelled</code></td><td><code>cancelled</code></td><td>No outreach; candidates stay <b>Screened</b>.</td></tr>
+            <tr><td><code>outreach_approval</code></td><td><code>end_cancelled</code></td><td><code>cancelled</code></td><td>No messages sent; shortlisted candidates stay uncontacted.</td></tr>
+            <tr><td><code>interview_confirm</code></td><td><code>end_declined</code></td><td><code>cancelled</code></td><td>Conversation ends as declined; no calendar event. No reschedule branch.</td></tr>
+            <tr><td><code>hiring_decision</code></td><td><code>end_rejected</code></td><td><code>cancelled</code></td><td>No offer. Stage is unchanged — mark the application Rejected from the drawer if that is the decision.</td></tr>
+            <tr><td><code>offer_approval</code></td><td><code>end_offer_declined</code></td><td><code>cancelled</code></td><td>Offer status <code>withdrawn</code>; no letter released.</td></tr>
+          </tbody>
+        </table>
+        <p>
+          Two manual paths exist outside the gates and both are audited: <b>Reject</b> and <b>Mark withdrawn</b>
+          in the application drawer, available from <b>Screened</b> onward. They require
+          <code>shortlist:decide</code> (recruiter or ta_lead), cancel any active conversation run, and record a
+          reason against your user. Use them when the decision happens outside the pipeline — a candidate
+          withdraws by phone, or the role is pulled.
+        </p>
+
+        <h2 id="troubleshooting">Troubleshooting</h2>
+        <div class="callout bad"><span class="ic">×</span><p>
+          <b>First response:</b> open the requisition’s Approvals tab and the run events before asking for a
+          re-run. A missing card usually means a breached SLA, not a lost gate.
+        </p></div>
+        <table>
+          <thead><tr><th>Symptom</th><th>Likely cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr><td>No gate in the inbox, requisition waiting</td><td>SLA breached and the gate escalated out of the pending query</td><td>Check the requisition Approvals tab and the run events; recover via the API. See the escalation section.</td></tr>
+            <tr><td>Approve greyed out, “Your role cannot decide this gate”</td><td>Gate addressed to another role (shortlist → recruiter; jd → manager, but recruiter-only cannot)</td><td>Hand it to the named role. platform_admin also passes, which is why the demo account never shows this.</td></tr>
+            <tr><td>“approval payload changed since it was raised”</td><td>The underlying record changed after the gate was raised; payload hash mismatch</td><td>Reject and let the step re-raise, or re-request the approval. Never try to force it.</td></tr>
+            <tr><td>Hiring decision says “no criterion scores”</td><td>Scorecard recorded with no numeric scores</td><td>Send it back: the packet is only as good as the panel input.</td></tr>
+            <tr><td>Offer approval fails “headcount filled”</td><td>Released offers already equal positions</td><td>Close the requisition or raise the position count; do not draft around the cap.</td></tr>
+            <tr><td>Candidate disappeared from the board after a rejection</td><td>Run ended; the board only shows active stages</td><td>Use the Applications tab filter or the candidate profile — nothing is deleted.</td></tr>
+            <tr><td>Manager sees a lower shortlist than expected</td><td>Only candidates at or above 55/100 are proposed, capped at 12</td><td>Fix the brief (too many must-haves) rather than asking for a manual override.</td></tr>
+          </tbody>
+        </table>
+
+        <div class="callout info"><span class="ic">i</span><p>
+          The recruiter side of this handoff — creating, launching, sourcing, selecting and confirming — is in the
+          <a href="guides-recruiter.html">recruiter guide</a>. Workspace configuration, roles and connector
+          credentials are in the <a href="guides-admin.html">admin guide</a>.
+        </p></div>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

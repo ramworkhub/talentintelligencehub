@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data model &amp; ERD · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="data-model.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">Architecture</div>
+        <h1>Data model &amp; ERD</h1>
+        <p class="lede">
+          Nineteen tables hold the whole product: identity and tenancy, the requisition-to-offer
+          pipeline, human approvals, the durable workflow log, and sourcing state. This page is the
+          schema as declared in <code>domain/models.py</code>, including what the columns promise but
+          the code does not yet enforce — fuzzy dedupe, retention purge and erase.
+        </p>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#shape">Shape of the schema</a>
+          <a href="#erd">Entity-relationship diagram</a>
+          <a href="#tables">Table reference</a>
+          <a href="#identity">Identity resolution</a>
+          <a href="#encryption">Field-level encryption</a>
+          <a href="#tenancy">Tenancy</a>
+          <a href="#retention">Consent, retention and erasure</a>
+        </div>
+
+        <h2 id="shape">Shape of the schema</h2>
+        <p>
+          Every table is a SQLAlchemy 2.0 declarative model with a naming convention for indexes and
+          constraints, so SQLite and Postgres produce the same constraint names. Three conventions
+          apply everywhere:
+        </p>
+        <ul>
+          <li><b>Prefixed, sortable ids</b> — <code>new_id("cand")</code> returns
+            <code>cand_&lt;9 base32 chars of time&gt;&lt;9 random&gt;</code>. Ids sort by creation time
+            without a UUID index and stay readable in logs.</li>
+          <li><b>UTC timestamps</b> — <code>UTCDateTime</code> is a <code>TypeDecorator</code> that
+            writes naive UTC to SQLite and <code>timestamptz</code> to Postgres, and always reads back
+            tz-aware.</li>
+          <li><b>JSON for evolving payloads</b> — <code>JSONType</code> maps to <code>JSON</code> in
+            SQLite and <code>JSONB</code> in Postgres. Parsed JD, criteria, match, screening, context
+            and provider metadata all live in JSON columns rather than child tables.</li>
+        </ul>
+
+        <p>
+          The pipeline reads left to right: a <b>requisition</b> is launched into a workflow run, the
+          <b>sourcing</b> agent creates or reuses a <b>candidate</b> per organisation, attaches a
+          <b>resume</b>, records provenance in <b>candidate_sources</b>, and opens an
+          <b>application</b>. Interviews, offers and communications hang off that application; every
+          human decision is an <b>approval</b>; every run is a row in <b>workflow_runs</b> with one
+          <b>workflow_step</b> per node attempt and an append-only stream of <b>workflow_events</b>.
+        </p>
+
+        <h2 id="erd">Entity-relationship diagram</h2>
+        <div class="diagram">
+          <svg viewBox="0 0 940 566" role="img" aria-label="Entity relationship diagram linking organizations, users, requisitions, candidates, resumes, applications, interviews, communications, offers, workflow runs, steps, events, approvals, source connectors, talent pool entries and audit logs">
+            <defs>
+              <marker id="erd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="dgm-arrow"></path>
+              </marker>
+            </defs>
+
+            <!-- identity & governance column -->
+            <rect x="20" y="40" width="186" height="64" rx="9" class="dgm-accent"></rect>
+            <text x="30" y="61" class="dgm-title">organizations</text>
+            <text x="30" y="78" class="dgm-label">id · slug UNIQUE · plan</text>
+            <text x="30" y="93" class="dgm-label">settings JSON · timestamps</text>
+
+            <rect x="20" y="128" width="186" height="64" rx="9" class="dgm-box"></rect>
+            <text x="30" y="149" class="dgm-title">users</text>
+            <text x="30" y="166" class="dgm-label">UNIQUE(org_id, email)</text>
+            <text x="30" y="181" class="dgm-label">roles JSON · scrypt hash</text>
+
+            <rect x="20" y="232" width="186" height="64" rx="9" class="dgm-box"></rect>
+            <text x="30" y="253" class="dgm-title">source_connectors</text>
+            <text x="30" y="270" class="dgm-label">PK(org_id, key) · 7 keys</text>
+            <text x="30" y="285" class="dgm-label">config.*_enc · last_test_status</text>
+
+            <rect x="20" y="320" width="186" height="64" rx="9" class="dgm-box"></rect>
+            <text x="30" y="341" class="dgm-title">talent_pool_entries</text>
+            <text x="30" y="358" class="dgm-label">email_enc + email_hash</text>
+            <text x="30" y="373" class="dgm-label">resume_text · source_label</text>
+
+            <rect x="20" y="430" width="186" height="64" rx="9" class="dgm-box"></rect>
+            <text x="30" y="451" class="dgm-title">audit_logs</text>
+            <text x="30" y="468" class="dgm-label">actor · action · entity · ip</text>
+            <text x="30" y="483" class="dgm-label">before/after hash · trace_id</text>
+
+            <!-- requisition / candidate column -->
+            <rect x="236" y="40" width="190" height="64" rx="9" class="dgm-accent"></rect>
+            <text x="246" y="61" class="dgm-title">requisitions</text>
+            <text x="246" y="78" class="dgm-label">status · positions · run_id</text>
+            <text x="246" y="93" class="dgm-label">jd · criteria · skills JSON</text>
+
+            <rect x="236" y="140" width="190" height="64" rx="9" class="dgm-accent"></rect>
+            <text x="246" y="161" class="dgm-title">candidates</text>
+            <text x="246" y="178" class="dgm-label">email_hash · email_enc · phone_enc</text>
+            <text x="246" y="193" class="dgm-label">consent JSON · canonical_id</text>
+
+            <rect x="236" y="240" width="190" height="64" rx="9" class="dgm-box"></rect>
+            <text x="246" y="261" class="dgm-title">resumes</text>
+            <text x="246" y="278" class="dgm-label">candidate_id · checksum</text>
+            <text x="246" y="293" class="dgm-label">text · parsed JSON</text>
+
+            <!-- application & delivery column -->
+            <rect x="456" y="140" width="200" height="64" rx="9" class="dgm-accent"></rect>
+            <text x="466" y="161" class="dgm-title">applications</text>
+            <text x="466" y="178" class="dgm-label">UNIQUE(requisition_id, candidate_id)</text>
+            <text x="466" y="193" class="dgm-label">stage · match_score · screening</text>
+
+            <rect x="456" y="250" width="200" height="64" rx="9" class="dgm-box"></rect>
+            <text x="466" y="271" class="dgm-title">interviews</text>
+            <text x="466" y="288" class="dgm-label">application_id · round_no</text>
+            <text x="466" y="303" class="dgm-label">starts_at · scorecard JSON</text>
+
+            <rect x="456" y="360" width="200" height="64" rx="9" class="dgm-box"></rect>
+            <text x="466" y="381" class="dgm-title">communications</text>
+            <text x="466" y="398" class="dgm-label">application_id · channel</text>
+            <text x="466" y="413" class="dgm-label">idempotency_key UNIQUE · intent</text>
+
+            <rect x="456" y="460" width="200" height="64" rx="9" class="dgm-box"></rect>
+            <text x="466" y="481" class="dgm-title">offers</text>
+            <text x="466" y="498" class="dgm-label">application_id · ctc · status</text>
+            <text x="466" y="513" class="dgm-label">released_at · letter</text>
+
+            <!-- orchestration column -->
+            <rect x="686" y="40" width="190" height="64" rx="9" class="dgm-accent"></rect>
+            <text x="696" y="61" class="dgm-title">workflow_runs</text>
+            <text x="696" y="78" class="dgm-label">definition_key + version · status</text>
+            <text x="696" y="93" class="dgm-label">lock_owner · budget · context</text>
+
+            <rect x="686" y="128" width="190" height="64" rx="9" class="dgm-box"></rect>
+            <text x="696" y="149" class="dgm-title">approvals</text>
+            <text x="696" y="166" class="dgm-label">kind · required_role · status</text>
+            <text x="696" y="181" class="dgm-label">payload_hash · decided_by</text>
+
+            <rect x="686" y="232" width="190" height="64" rx="9" class="dgm-box"></rect>
+            <text x="696" y="253" class="dgm-title">workflow_steps</text>
+            <text x="696" y="270" class="dgm-label">UNIQUE idempotency_key</text>
+            <text x="696" y="285" class="dgm-label">epoch · attempt · output JSON</text>
+
+            <rect x="686" y="320" width="190" height="64" rx="9" class="dgm-box"></rect>
+            <text x="696" y="341" class="dgm-title">workflow_events</text>
+            <text x="696" y="358" class="dgm-label">UNIQUE(run_id, seq)</text>
+            <text x="696" y="373" class="dgm-label">type · node · payload · actor</text>
+
+            <!-- relationships -->
+            <path d="M113,104 L113,128" class="dgm-line" marker-end="url(#erd-arrow)"></path>
+            <path d="M206,72 L236,72" class="dgm-line" marker-end="url(#erd-arrow)"></path>
+
+            <path d="M206,88 H222 V264 H206" class="dgm-line" marker-end="url(#erd-arrow)"></path>
+
+            <path d="M330,104 V116 H470 V140" class="dgm-line" marker-end="url(#erd-arrow)"></path>
+            <path d="M426,172 L456,172" class="dgm-line" marker-end="url(#erd-arrow)"></path>
+            <path d="M331,204 L331,240" class="dgm-line" marker-end="url(#erd-arrow)"></path>
+
+            <path d="M456,190 H444 V492" class="dgm-line"></path>
+            <path d="M444,282 H456" class="dgm-line" marker-end="url(#erd-arrow)"></path>
+            <path d="M444,392 H456" class="dgm-line" marker-end="url(#erd-arrow)"></path>
+            <path d="M444,492 H456" class="dgm-line" marker-end="url(#erd-arrow)"></path>
+            <text x="440" y="340" class="dgm-label" transform="rotate(-90 440 340)">application_id</text>
+
+            <path d="M781,128 L781,104" class="dgm-line" marker-end="url(#erd-arrow)"></path>
+            <path d="M876,72 H888 V264 H876" class="dgm-line" marker-end="url(#erd-arrow)"></path>
+            <path d="M876,56 H900 V352 H876" class="dgm-line" marker-end="url(#erd-arrow)"></path>
+
+            <text x="20" y="540" class="dgm-label">Solid line: foreign key. 18 of 19 tables carry org_id; only the primary edges are drawn here.</text>
+            <text x="20" y="556" class="dgm-label">Accent boxes: tenant roots and high-traffic rows.</text>
+          </svg>
+        </div>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            <b>Workflow subjects are polymorphic.</b> <code>workflow_runs.subject_type</code> /
+            <code>subject_id</code> point at a requisition or an application depending on the
+            definition, so there is no foreign key on that pair. <code>approvals.run_id</code>,
+            <code>applications.run_id</code> and <code>requisitions.run_id</code> are also plain
+            <code>String(40)</code> columns — convenient, but deletes are not cascaded and there is no
+            referential check on run ids.
+          </p>
+        </div>
+
+        <h2 id="tables">Table reference</h2>
+        <p>
+          Nineteen tables in total. The seventeen that carry the hiring record — including sourcing
+          provenance — are below; two more hold supporting state.
+        </p>
+
+        <table>
+          <thead>
+            <tr><th>Table</th><th>Holds</th><th>Keys and indexes</th><th>Worth knowing</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>organizations</code></td><td>Tenant root</td><td><code>id</code>, <code>slug</code> UNIQUE</td><td><code>plan</code>, <code>settings</code> JSON</td></tr>
+            <tr><td><code>users</code></td><td>Staff accounts and role assignments</td><td>UNIQUE(<code>org_id</code>, <code>email</code>)</td><td><code>roles</code> is a JSON list; passwords are scrypt with per-user salt</td></tr>
+            <tr><td><code>requisitions</code></td><td>The requirement, JD, criteria and lifecycle status</td><td>ix(<code>org_id</code>, <code>status</code>)</td><td><code>parsed</code>, <code>jd</code>, <code>criteria</code>, <code>skills</code> are JSON; <code>run_id</code> points at the requisition run</td></tr>
+            <tr><td><code>candidates</code></td><td>One row per person per organisation</td><td>ix(<code>org_id</code>, <code>email_hash</code>), ix(<code>org_id</code>, <code>status</code>)</td><td><code>email_enc</code> + <code>email_hash</code>, <code>phone_enc</code>, <code>consent</code> JSON, <code>canonical_id</code> (unused)</td></tr>
+            <tr><td><code>resumes</code></td><td>Resume text and its parse</td><td>FK <code>candidate_id</code></td><td><code>checksum</code> of the text, <code>storage_key</code> is a logical path only</td></tr>
+            <tr><td><code>candidate_sources</code></td><td>Provenance: where a profile was retrieved</td><td>UNIQUE(<code>candidate_id</code>, <code>channel</code>, <code>external_id</code>)</td><td><code>provenance</code> JSON holds retrieval time and broadening flag; <code>cost</code> per profile</td></tr>
+            <tr><td><code>applications</code></td><td>Candidate × requisition pipeline row</td><td>UNIQUE(<code>requisition_id</code>, <code>candidate_id</code>), ix(<code>requisition_id</code>, <code>stage</code>)</td><td><code>stage</code>, <code>match_score</code>, <code>match</code>/<code>parse</code>/<code>screening</code>/<code>outcome</code> JSON</td></tr>
+            <tr><td><code>interviews</code></td><td>Scheduled rounds, feedback and scorecards</td><td>FK <code>application_id</code></td><td><code>interviewer_ids</code> JSON, <code>starts_at</code>/<code>ends_at</code>, <code>scorecard</code> JSON</td></tr>
+            <tr><td><code>offers</code></td><td>Offer draft through release and decision</td><td>FK <code>application_id</code></td><td><code>ctc</code>, <code>breakup</code> JSON, <code>letter</code> text, <code>released_at</code></td></tr>
+            <tr><td><code>communications</code></td><td>Drafted and sent messages, inbound replies</td><td>FK <code>application_id</code>, <code>idempotency_key</code> UNIQUE</td><td><code>direction</code>, <code>status</code>, <code>provider_id</code>, <code>intent</code>, <code>meta.verified</code></td></tr>
+            <tr><td><code>approvals</code></td><td>Every human gate and its decision</td><td>ix(<code>org_id</code>, <code>status</code>, <code>due_at</code>), <code>run_id</code></td><td><code>payload_hash</code> pins the reviewed payload; <code>decided_by</code>, <code>decision_note</code></td></tr>
+            <tr><td><code>audit_logs</code></td><td>Append-only record of state changes</td><td>ix(<code>org_id</code>, <code>created_at</code>), <code>action</code></td><td><code>before_hash</code>/<code>after_hash</code> only — values are not stored; <code>trace_id</code></td></tr>
+            <tr><td><code>workflow_runs</code></td><td>One durable run per definition + subject</td><td>ix(<code>status</code>, <code>next_run_at</code>), ix(<code>subject_type</code>, <code>subject_id</code>)</td><td><code>definition_key</code> + <code>definition_version</code> pinned; <code>lock_owner</code>, <code>budget</code>, <code>usage</code>, <code>context</code> JSON</td></tr>
+            <tr><td><code>workflow_steps</code></td><td>One row per node attempt</td><td><code>idempotency_key</code> UNIQUE, ix(<code>run_id</code>, <code>seq</code>)</td><td><code>epoch</code>, <code>attempt</code>, <code>input</code>/<code>output</code> JSON, <code>tokens</code>, <code>cost_usd</code></td></tr>
+            <tr><td><code>workflow_events</code></td><td>Append-only run event stream</td><td>UNIQUE(<code>run_id</code>, <code>seq</code>)</td><td><code>type</code>, <code>node</code>, <code>payload</code> JSON, <code>actor</code></td></tr>
+            <tr><td><code>source_connectors</code></td><td>Per-tenant connector configuration and health</td><td>PK(<code>org_id</code>, <code>key</code>)</td><td><code>mode</code>, <code>enabled</code>, quota and spend counters, <code>config</code> with encrypted secrets</td></tr>
+            <tr><td><code>talent_pool_entries</code></td><td>Rows imported from CSV, before sourcing</td><td>ix(<code>org_id</code>, <code>email_hash</code>)</td><td><code>resume_text</code> stored in clear, <code>source_label</code> default <code>csv_upload</code></td></tr>
+          </tbody>
+        </table>
+
+        <p>Supporting tables:</p>
+        <table>
+          <thead><tr><th>Table</th><th>Holds</th><th>Key</th></tr></thead>
+          <tbody>
+            <tr><td><code>tenant_flags</code></td><td>Per-organisation feature-flag overrides</td><td>PK(<code>org_id</code>, <code>key</code>)</td></tr>
+            <tr><td><code>tool_invocations</code></td><td>Every tool call an agent or effect made, with request/response and cost</td><td><code>idempotency_key</code> UNIQUE</td></tr>
+          </tbody>
+        </table>
+
+        <p>
+          Status vocabularies live in <code>domain/enums.py</code> as string enums, but the columns are
+          <code>String</code> — the database does not reject an unknown value. The important ones:
+        </p>
+        <table>
+          <thead><tr><th>Enum</th><th>Values</th><th>Enforced?</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>RequisitionStatus</code></td>
+              <td>draft · pending_approval · sourcing · shortlisting · approved · outreach · on_hold · closed · cancelled</td>
+              <td>Convention only — no DB constraint</td>
+            </tr>
+            <tr>
+              <td><code>ApplicationStage</code></td>
+              <td>sourced · matched · screened · shortlisted · approved · contacted · responded · interview · offer · hired · rejected · declined · withdrawn</td>
+              <td>Manual overrides go through <code>PATCH /applications/{id}/stage</code> and are audited</td>
+            </tr>
+            <tr>
+              <td><code>RunStatus</code></td>
+              <td>created · running · waiting_approval · waiting_children · waiting_signal · paused_budget · failed · completed · cancelled</td>
+              <td>Yes — <code>ALLOWED_TRANSITIONS</code> raises <code>InvalidTransition</code></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="identity">Identity resolution</h2>
+        <p>
+          Deduplication is exact and email-based. The sourcing effect normalises the address, computes
+          <code>email_fingerprint = sha256(lower(trim(email)))</code>, and looks up an existing
+          candidate by <code>(org_id, email_hash)</code>. If one exists the profile is reused; if not, a
+          candidate row is created with <code>email_enc</code> (reversible) and <code>email_hash</code>
+          (lookup key).
+        </p>
+        <ol class="steps">
+          <li><b>Profile arrives</b> — from HN, CSV pool or a partner adapter, with an email; rows without one are rejected as validation failures because outreach needs a channel.</li>
+          <li><b>Fingerprint</b> — SHA-256 of the lowercased address, stored in <code>candidates.email_hash</code>; the same hash is used for the pool table.</li>
+          <li><b>Candidate match</b> — one candidate per <code>(org_id, email_hash)</code>; the unique index is not declared, so this is a lookup under an index, not a database guarantee.</li>
+          <li><b>Provenance</b> — each distinct <code>(candidate, channel, external_id)</code> adds a <code>candidate_sources</code> row, so one person can carry HN and CSV provenance at once.</li>
+          <li><b>Application</b> — <code>(requisition_id, candidate_id)</code> is unique, so re-sourcing the same person into the same requisition reuses the application instead of duplicating the pipeline.</li>
+        </ol>
+
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            <b>What is not implemented.</b> <code>sourcing.dedupe_threshold: 0.92</code> is declared in
+            <code>config/app.yaml</code> and read by nothing. Name, phone and employer are never
+            compared, so “J. Mehta” and “Jaya Mehta” with different addresses become two candidates.
+            <code>candidates.canonical_id</code> exists for a future merge and is never written.
+            Treat identity resolution as “same email ⇒ same person” and nothing more.
+          </p>
+        </div>
+
+        <h2 id="encryption">Field-level encryption</h2>
+        <p>
+          PII columns hold <code>enc1:</code>-prefixed ciphertext produced by <code>FieldCipher</code>
+          (<code>core/security.py</code>). The key is <code>security.field_key</code> from
+          configuration — the same value in every row of a deployment, not per tenant.
+        </p>
+        <table>
+          <thead><tr><th>Column</th><th>Encrypted</th><th>Queryable as</th><th>Returned to the UI</th></tr></thead>
+          <tbody>
+            <tr><td><code>candidates.email_enc</code></td><td>Yes</td><td><code>email_hash</code></td><td>Masked <code>ra***@domain</code> in lists; decrypted on the audited profile endpoint</td></tr>
+            <tr><td><code>candidates.phone_enc</code></td><td>Yes</td><td>Not queryable</td><td>Masked to the last four digits in lists; full on the profile endpoint</td></tr>
+            <tr><td><code>talent_pool_entries.email_enc</code></td><td>Yes</td><td><code>email_hash</code></td><td>Not returned by the pool summary</td></tr>
+            <tr><td><code>source_connectors.config.api_key_enc</code>, <code>*_enc</code></td><td>Yes</td><td>—</td><td><code>****last4</code> only; never decrypted into a response</td></tr>
+            <tr><td><code>resumes.text</code>, communication bodies, offer letters, names</td><td>No</td><td>Full text search</td><td>As stored</td></tr>
+          </tbody>
+        </table>
+
+        <div class="callout bad">
+          <span class="ic">!</span>
+          <p>
+            <b>AES-GCM is conditional; the fallback is obfuscation.</b> <code>FieldCipher</code> uses
+            <code>cryptography.hazmat AESGCM</code> only when the package is importable. Neither
+            <code>backend/pyproject.toml</code> nor the root <code>requirements.txt</code> lists
+            <code>cryptography</code>, so a fresh install — including the Streamlit Cloud deployment —
+            runs the keyed SHA-256 keystream branch instead. It is reversible, unauthenticated and not
+            suitable for real candidate data. Install <code>cryptography</code> and construct the
+            cipher with <code>allow_insecure=False</code> before holding PII.
+          </p>
+        </div>
+
+        <h2 id="tenancy">Tenancy</h2>
+        <p>
+          Tenancy is shared-schema: 18 of the 19 tables carry <code>org_id</code> (only
+          <code>organizations</code> itself does not). There is no Postgres row-level security and no
+          scope object — each service query adds <code>org_id == principal.org_id</code> explicitly,
+          and the admin endpoints filter by the principal’s org the same way.
+        </p>
+        <ul>
+          <li><b>Reads</b> — a row belonging to another tenant is simply not found, so the API returns 404 rather than 403 and does not leak existence.</li>
+          <li><b>Writes</b> — the org id comes from the JWT claims, never from the request body; there is no field for it in any create schema.</li>
+          <li><b>Proof</b> — <code>seed.py</code> creates a second organisation (<code>org_globex</code>, “Globex Corporation”) with no users, and the API tests exercise cross-tenant denial with it.</li>
+          <li><b>Gap</b> — because scoping is per-query convention, a new query that forgets the predicate leaks. A repository or RLS layer is the fix; neither exists yet.</li>
+        </ul>
+
+        <h2 id="retention">Consent, retention and erasure</h2>
+        <p>
+          The consent model is a JSON object on <code>candidates.consent</code>. Sourced profiles carry
+          the basis recorded by the adapter — Hacker News profiles store
+          <code>basis: public_post</code> with the comment URL, seeded profiles store
+          <code>past_application</code>.
+        </p>
+        <table>
+          <thead><tr><th>Control</th><th>Where</th><th>What actually happens</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Opt-out blocks outreach</td>
+              <td><code>engine._effect_send_message</code></td>
+              <td>If <code>consent.opted_out</code> is set, the send raises a <code>policy</code> step error and no message row is marked sent. <span class="badge ok">enforced</span></td>
+            </tr>
+            <tr>
+              <td>Retention window</td>
+              <td><code>privacy.candidate_retention_days: 365</code></td>
+              <td>Configured, read by nothing. No scheduler job purges candidates or resumes. <span class="badge bad">missing</span></td>
+            </tr>
+            <tr>
+              <td>Consent required for outreach</td>
+              <td><code>privacy.require_consent_for_outreach: true</code></td>
+              <td>Not read anywhere; the send path checks only <code>opted_out</code>. <span class="badge bad">missing</span></td>
+            </tr>
+            <tr>
+              <td>Erase / export (DPDP, GDPR)</td>
+              <td>—</td>
+              <td>No endpoints. <code>CandidateStatus.ERASED</code> is defined and never written; no code path sets <code>candidates.status</code> at all. <span class="badge bad">missing</span></td>
+            </tr>
+            <tr>
+              <td>Audit immutability</td>
+              <td><code>audit_logs</code></td>
+              <td>Append-only by convention: the service layer only inserts, and stores hashes of before/after values rather than values. There is no trigger or permission preventing an update. <span class="badge warn">convention</span></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            <b>Schema changes are manual.</b> Alembic is a declared dependency (1.20.1 is installed) but
+            there is no <code>alembic.ini</code>, no <code>env.py</code> and no versions directory. The
+            schema is created with <code>Base.metadata.create_all()</code> at boot when
+            <code>env</code> is <code>dev</code> or <code>test</code>, and by <code>hiring.cli init-db</code>
+            otherwise. Changing a column means dropping the SQLite file or writing SQL by hand — see
+            <a href="deployment.html">Deployment &amp; operations</a>.
+          </p>
+        </div>
+
+        <p>
+          The orchestration side of these tables — leases, epochs, gates and the event stream — is covered
+          in <a href="orchestration.html">Orchestration engine</a>.
+        </p>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

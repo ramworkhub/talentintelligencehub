@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Testing &amp; QA · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="testing.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">Security &amp; quality</div>
+        <h1>Testing, simulation and what is actually verified</h1>
+        <p class="lede">
+          The backend suite is the only automated evidence this repository produces: 70 tests across
+          nine files, all green, no network calls. This page shows which layer each suite covers, what
+          a failing test would actually catch, how the deterministic harness works, which orchestration
+          guarantees in <code>docs/orchestration.md</code> have no test behind them, and what a CI
+          pipeline would need to run. Numbers here come from
+          <code>pytest --collect-only</code> on this checkout, not from the README.
+        </p>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            <b>On the count.</b> <code>README.md</code> still says “49 tests”; the documentation home page
+            now says 70. The current tree collects <b>70</b>: 66 test functions, of which one is
+            parametrised five ways. The README predates the LinkedIn, Hacker News and CSV-pool suites;
+            treat the per-suite table below as the source of truth and re-run the collection command
+            before quoting a number.
+          </p>
+        </div>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#pyramid">Test pyramid</a>
+          <a href="#suites">What each suite protects</a>
+          <a href="#harness">Deterministic harness</a>
+          <a href="#run">How to run</a>
+          <a href="#guarantees">Guarantee coverage</a>
+          <a href="#gaps">Known untested areas</a>
+          <a href="#ci">The CI gap</a>
+        </div>
+
+        <h2 id="pyramid">Test pyramid</h2>
+        <p>
+          The suite is bottom-heavy in the useful way: most assertions are about pure agent logic and
+          adapter contracts, a thin band drives the real orchestrator against SQLite, and exactly two
+          tests walk a requirement all the way to a released offer. Nothing tests a browser.
+        </p>
+
+        <div class="diagram">
+          <svg viewBox="0 0 900 420" role="img" aria-label="Test pyramid: two end-to-end tests at the top, twenty-one HTTP surface tests, nine engine tests, nine agent tests, and twenty-nine adapter contract tests at the base.">
+            <text x="450" y="18" text-anchor="middle" class="dgm-label">SLOWER · MORE INTEGRATION</text>
+
+            <polygon points="360,30 540,30 552,86 348,86" class="dgm-accent"></polygon>
+            <text x="450" y="55" text-anchor="middle" class="dgm-title">e2e</text>
+            <text x="450" y="72" text-anchor="middle" class="dgm-label">2 tests</text>
+
+            <polygon points="348,92 552,92 564,148 336,148" class="dgm-box"></polygon>
+            <text x="450" y="117" text-anchor="middle" class="dgm-title">HTTP surface</text>
+            <text x="450" y="134" text-anchor="middle" class="dgm-label">api 11 + integrations 10</text>
+
+            <polygon points="336,154 564,154 576,210 324,210" class="dgm-box"></polygon>
+            <text x="450" y="179" text-anchor="middle" class="dgm-title">engine</text>
+            <text x="450" y="196" text-anchor="middle" class="dgm-label">9 tests · gates, retries, budget</text>
+
+            <polygon points="324,216 576,216 588,272 312,272" class="dgm-box"></polygon>
+            <text x="450" y="241" text-anchor="middle" class="dgm-title">agents</text>
+            <text x="450" y="258" text-anchor="middle" class="dgm-label">9 tests · parse, match, screen, policy</text>
+
+            <polygon points="312,278 588,278 600,334 300,334" class="dgm-box"></polygon>
+            <text x="450" y="303" text-anchor="middle" class="dgm-title">adapters &amp; contracts</text>
+            <text x="450" y="320" text-anchor="middle" class="dgm-label">29 tests · ports, LinkedIn, HN, CSV</text>
+
+            <text x="450" y="364" text-anchor="middle" class="dgm-label">FAST · NO NETWORK · NO BROWSER</text>
+
+            <line x1="640" y1="58" x2="700" y2="58" class="dgm-line"></line>
+            <text x="708" y="62" class="dgm-label">proves the lifecycle, not the pixels</text>
+            <line x1="640" y1="120" x2="700" y2="120" class="dgm-line"></line>
+            <text x="708" y="124" class="dgm-label">auth, RBAC, problem+json</text>
+            <line x1="640" y1="182" x2="700" y2="182" class="dgm-line"></line>
+            <text x="708" y="186" class="dgm-label">idempotency, re-entry, pauses</text>
+            <line x1="640" y1="244" x2="700" y2="244" class="dgm-line"></line>
+            <text x="708" y="248" class="dgm-label">evidence, knockouts, tool policy</text>
+            <line x1="640" y1="306" x2="700" y2="306" class="dgm-line"></line>
+            <text x="708" y="310" class="dgm-label">same port, same schema, fail-closed</text>
+
+            <text x="20" y="392" class="dgm-label">Manual evidence sits outside the suite:</text>
+            <text x="20" y="408" class="dgm-label">hiring.cli simulate · tools/live_lifecycle_check.py · tools/linkedin_check.py --sandbox</text>
+          </svg>
+        </div>
+
+        <h2 id="suites">What each suite protects</h2>
+        <p>
+          Every test builds a fresh container against a temporary SQLite file
+          (<code>tests/conftest.py</code>), seeds the demo corpus, and uses <code>FakeLLM</code> with
+          fixed latency and zero failure rate. There is no shared state between tests and no network
+          access.
+        </p>
+
+        <table>
+          <thead>
+            <tr><th>File</th><th>Tests</th><th>Protects</th><th>Sharpest assertion</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>test_engine.py</code></td>
+              <td>9</td>
+              <td>Gate blocking, re-entry after rejection, one commit per attempt, bounded retries with backoff, budget pause, signal timeout, monotonic event log, duplicate-launch protection</td>
+              <td>A rejected JD routes back to <code>intake</code> and the second pass produces no duplicate candidates</td>
+            </tr>
+            <tr>
+              <td><code>test_api.py</code></td>
+              <td>11</td>
+              <td>Health/readiness, login success and failure, the requisition flow over HTTP, shortlist selection rules, analytics, flag endpoints, meta, delivery/search surfaces, audited stage override, user administration</td>
+              <td>Flag override by a non-admin returns 403 problem+json, not a 200 with a silent no-op</td>
+            </tr>
+            <tr>
+              <td><code>test_e2e.py</code></td>
+              <td>2</td>
+              <td>The whole lifecycle through public services: requirement → JD gate → sourcing → screening → shortlist → outreach → interview → decision → offer → release → preboard</td>
+              <td>Six approval kinds exist, every one has <code>decided_by</code> set, three outreach messages for three candidates and no fourth on re-drain</td>
+            </tr>
+            <tr>
+              <td><code>test_contracts.py</code></td>
+              <td>8</td>
+              <td>Five simulated connectors satisfy the <code>SourceAdapter</code> port (parametrised), deterministic search, messaging idempotency per key, live adapters fail closed</td>
+              <td>The same port call works for <code>naukri</code>, <code>linkedin</code>, <code>indeed</code>, <code>internal</code> and <code>referrals</code></td>
+            </tr>
+            <tr>
+              <td><code>test_integrations.py</code></td>
+              <td>10</td>
+              <td>Connector catalog honesty, encrypted credential persistence with last-4 masking, probes, fail-closed live mode, sync usage counting, config propagation into the sourcing agent, disabled connectors, unknown keys/modes</td>
+              <td>A raw API key string never appears in any response body, including the audit snapshot</td>
+            </tr>
+            <tr>
+              <td><code>test_linkedin.py</code></td>
+              <td>12</td>
+              <td>Profile mapping, tolerance for missing fields, stable-id requirement, pagination, 429 → transient with <code>Retry-After</code>, 403 → configuration error, missing credentials without a network call, refresh-token grant, sandbox labelling, readiness checks and masking</td>
+              <td>A 403 raises a configuration error rather than retrying — the difference between a bug and a contract problem</td>
+            </tr>
+            <tr>
+              <td><code>test_hackernews.py</code></td>
+              <td>4</td>
+              <td>Template field mapping, posts without an email are skipped, replies are excluded and skills/limit filters apply, health reports the current thread</td>
+              <td><code>scanned == 4</code> while only one profile survives: top-level only, email required</td>
+            </tr>
+            <tr>
+              <td><code>test_manual_pool.py</code></td>
+              <td>5</td>
+              <td>CSV import dedupe and reporting, empty upload rejection, scoped and searchable drafts, registry wiring, permission on the pool endpoints</td>
+              <td>Re-importing the same email updates the row instead of creating a second candidate</td>
+            </tr>
+            <tr>
+              <td><code>test_agents.py</code></td>
+              <td>9</td>
+              <td>Parsing to a structured profile, evidence-based scoring with gaps, protected attributes excluded at the schema boundary, screening knockouts, cross-connector dedupe, outreach copy with an opt-out line, tool policy denial, input validation</td>
+              <td><code>MatchInput</code> has no <code>gender</code>, <code>age</code> or <code>photo_url</code> field, so those values cannot influence the score</td>
+            </tr>
+            <tr>
+              <td><b>Total</b></td>
+              <td><b>70</b></td>
+              <td colspan="2">All passing on a clean checkout; roughly four minutes end to end on the development machine (single-threaded, Windows, file-backed SQLite).</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="harness">Deterministic harness</h2>
+        <p>
+          Determinism is a product feature here, not a testing convenience: the same machinery that
+          makes tests reproducible is what makes the demo repeatable and the replay assertions
+          meaningful.
+        </p>
+        <table>
+          <thead><tr><th>Lever</th><th>How it is set</th><th>Effect</th></tr></thead>
+          <tbody>
+            <tr><td>Database</td><td>Temporary file per test (<code>tmp_path/test.db</code>), schema from <code>create_all</code>, seeded corpus</td><td>No shared state, no ordering dependence, no migration dependency</td></tr>
+            <tr><td>Clock</td><td><code>SystemClock</code> by default; <code>FrozenClock</code> and <code>ScaledClock</code> available via <code>simulation.clock_mode</code></td><td>SLA, timeout and backoff behaviour can be exercised without sleeping for hours</td></tr>
+            <tr><td>LLM</td><td><code>llm.mode=fake</code> → <code>FakeLLM</code>, task-keyed deterministic responses, zero cost</td><td>No API key, no flakiness, no spend; token counts are still metered</td></tr>
+            <tr><td>Sourcing</td><td>Simulated connectors with seeded corpus, injectable latency and failure rate</td><td>Ranking and dedupe assertions are stable; failures can be forced per step</td></tr>
+            <tr><td>Messaging / calendar</td><td><code>SimulatedMessaging</code> returns a deterministic provider id per idempotency key</td><td>Duplicate sends are observable rather than invisible</td></tr>
+            <tr><td>Scenario</td><td><code>hiring.simulation.run_scenario</code> — the same code path used by <code>hiring.cli simulate</code>, the e2e test and the Simulation console</td><td>What the demo shows is what the test asserts</td></tr>
+          </tbody>
+        </table>
+        <div class="callout ok">
+          <span class="ic">✓</span>
+          <p>
+            No test makes a real network call. The Hacker News adapter is constructed with an
+            <code>httpx.MockTransport</code>; LinkedIn tests use the sandbox adapter over recorded
+            profiles; live adapters are asserted to raise <code>ConfigurationError</code> before any
+            request is attempted. That is why the suite runs on a plane and why a red build means
+            logic, not connectivity.
+          </p>
+        </div>
+
+        <h2 id="run">How to run</h2>
+        <pre><code># from the repository root
+cd backend
+
+# everything (70 tests, ~4 min)
+../.venv/Scripts/python.exe -m pytest -q
+
+# one suite
+../.venv/Scripts/python.exe -m pytest tests/test_engine.py -q
+
+# one behaviour
+../.venv/Scripts/python.exe -m pytest -q -k "budget or gate"
+
+# coverage (pytest-cov is in the dev extra)
+../.venv/Scripts/python.exe -m pytest -q --cov=src/hiring --cov-report=term-missing
+
+# count without running
+../.venv/Scripts/python.exe -m pytest --collect-only -q</code></pre>
+        <p>
+          <code>backend/pyproject.toml</code> sets <code>testpaths = ["tests"]</code> and
+          <code>addopts = "-q"</code>, so the summary line is suppressed — the dot count is your
+          signal. <code>conftest.py</code> inserts <code>src</code> on <code>sys.path</code>, so an
+          editable install is convenient but not required.
+        </p>
+        <p>Two manual checks cover things a unit test cannot:</p>
+        <pre><code># full hire against the local partner gateway (in-memory HTTP, no vendor contract)
+.venv/Scripts/python.exe tools/live_lifecycle_check.py
+
+# LinkedIn path with recorded profiles, zero credentials
+.venv/Scripts/python.exe tools/linkedin_check.py --sandbox --pipeline</code></pre>
+
+        <h2 id="guarantees">Guarantee coverage</h2>
+        <p>
+          <code>docs/orchestration.md</code> lists ten guarantees next to a column of test names. Those
+          names do not exist in the suite (<code>test_crash_resume</code>,
+          <code>test_concurrent_claim</code>, <code>test_version_pinning</code>,
+          <code>test_unknown_agent</code>, <code>test_replay_matches_state</code>,
+          <code>test_retry_then_success</code>, <code>test_budget_stop</code>,
+          <code>test_gate_blocks</code>). Here is what is actually asserted.
+        </p>
+        <table>
+          <thead><tr><th>#</th><th>Guarantee</th><th>Tested?</th><th>By what</th></tr></thead>
+          <tbody>
+            <tr><td>G1</td><td>Each node commits at most once per attempt</td><td><span class="badge ok">yes</span></td><td><code>test_each_node_commits_once_per_attempt</code></td></tr>
+            <tr><td>G2</td><td>Crash at any point resumes without duplication</td><td><span class="badge bad">no</span></td><td>No test kills the process mid-run; the “kill and restart” claim in PLAN.md Phase 1 is untested</td></tr>
+            <tr><td>G3</td><td>State reconstructible from the event log</td><td><span class="badge ok">yes</span></td><td><code>test_event_log_is_monotonic_and_replayable</code></td></tr>
+            <tr><td>G4</td><td>Gates block until decided; decisions attributable</td><td><span class="badge ok">yes</span></td><td><code>test_launch_blocks_at_jd_gate</code>, <code>test_approval_then_sourcing_creates_candidates</code>; attribution asserted in e2e</td></tr>
+            <tr><td>G5</td><td>Retries bounded and observable</td><td><span class="badge ok">yes</span></td><td><code>test_transient_failure_retries_with_backoff_then_fails</code></td></tr>
+            <tr><td>G6</td><td>Budget exhaustion stops spend, not data</td><td><span class="badge ok">yes</span></td><td><code>test_budget_exhaustion_pauses_run</code></td></tr>
+            <tr><td>G7</td><td>Agents cannot exceed granted authority</td><td><span class="badge ok">yes</span></td><td><code>test_policy_denies_unapproved_send_for_assisted_agent</code> (policy layer only; no engine-level test that a denied tool inside a real run is recorded as an event)</td></tr>
+            <tr><td>G8</td><td>Concurrent workers cannot double-run a run</td><td><span class="badge bad">no</span></td><td>The lease SQL exists (<code>lock_owner</code>, 60 s expiry) but no test contends for it</td></tr>
+            <tr><td>G9</td><td>Definitions versioned; in-flight runs keep their version</td><td><span class="badge bad">no</span></td><td>Version is pinned on the run row; no test launches v1, edits to v2 and asserts the run stays on v1</td></tr>
+            <tr><td>G10</td><td>Unknown agent fails the step, never no-ops</td><td><span class="badge warn">partly</span></td><td>Unknown agent raises in <code>PolicyEngine.policy</code> (asserted loosely with <code>pytest.raises(Exception)</code>); no engine-level test</td></tr>
+          </tbody>
+        </table>
+        <div class="callout warn">
+          <span class="ic">!</span>
+          <p>
+            If you inherit this repo, the three missing tests are the highest-value hour of work:
+            crash-restart mid-run, two workers claiming the same run, and version pinning. Each one
+            protects a guarantee that is currently asserted only by a docstring.
+          </p>
+        </div>
+
+        <h2 id="gaps">Known untested areas</h2>
+        <table>
+          <thead><tr><th>Area</th><th>What is missing</th><th>Risk if it stays missing</th></tr></thead>
+          <tbody>
+            <tr><td>Load and soak</td><td>No throughput, latency or concurrency test; no scheduler stress with hundreds of due runs; no long-run memory check</td><td>SQLite write contention and the 60 s lease behave differently under load than in a single-threaded test</td></tr>
+            <tr><td>Security testing</td><td>No authorisation matrix test per role × endpoint, no token tampering/expiry tests beyond login failure, no injection or SSRF probes, no dependency audit</td><td>RBAC regressions are caught only where a test happens to call that route; the auditor/profile mismatch found on the <a href="security.html#rbac">security page</a> is exactly this class of bug</td></tr>
+            <tr><td>Browser UI and accessibility</td><td>No Playwright/Cypress, no axe scan, no keyboard-only or screen-reader pass; the 16 routes are verified by hand</td><td>Layout and focus bugs reach users; the “loading/empty/error/permission state” claim in PLAN.md is manual evidence</td></tr>
+            <tr><td>Postgres and migrations</td><td>No Postgres run, no Alembic upgrade test, no <code>FOR UPDATE SKIP LOCKED</code> path</td><td>The deployment target is untested; SQLite-specific SQL may pass locally and fail in production</td></tr>
+            <tr><td>Live partner APIs</td><td>Only the local partner gateway and recorded LinkedIn sandbox; no contract test against a real vendor sandbox</td><td>Field drift at the vendor is discovered in production</td></tr>
+            <tr><td>LLM output quality</td><td>No evaluation set, no regression scoring, no prompt-injection corpus</td><td>Switching <code>llm.mode=openai</code> changes output quality with no measurement</td></tr>
+            <tr><td>Data-subject workflows</td><td>Nothing to test — export and erasure are not implemented</td><td>See <a href="security.html#privacy">DPDP/GDPR status</a></td></tr>
+            <tr><td>Failure injection breadth</td><td>Fault injection exists but is used in one engine test; no chaos pass over connectors, DB errors or clock jumps</td><td>Retry classification is trusted, not proven, for most adapters</td></tr>
+          </tbody>
+        </table>
+
+        <h2 id="ci">The CI gap</h2>
+        <p>
+          There is no <code>.github/</code> directory, no pipeline config, no Dockerfile and no
+          pre-commit hook. Tests run when a developer runs them. <code>backend/pyproject.toml</code>
+          already declares the tools a pipeline would call — <code>pytest</code>,
+          <code>pytest-cov</code>, <code>ruff</code>, <code>mypy --strict</code> — and
+          <code>config/features.yaml</code> says CI should fail a flag older than 90 days, but nothing
+          enforces any of it.
+        </p>
+        <pre><code># the pipeline this repo is missing
+python -m pytest -q                      # 70 tests, no network
+python -m ruff check src tests           # line-length 110, E/F/I/UP/B/SIM
+python -m mypy src                       # strict = true
+python -m pytest -q --cov=src/hiring --cov-fail-under=…   # pick a floor, then raise it
+python -m pip audit                      # or Dependabot; no lockfile today</code></pre>
+        <p>Minimum viable addition, in order of payoff:</p>
+        <ol class="steps">
+          <li><b>Run the suite on every push</b> — a single job, Python 3.12, <code>pip install -e "backend[dev]"</code>, <code>pytest</code>. That alone stops the “49 vs 70 vs 71” drift from getting worse.</li>
+          <li><b>Add lint and types as failing gates</b> — they are already configured; enabling them will surface a backlog once, then hold the line.</li>
+          <li><b>Add the three missing engine tests</b> — crash resume, lease contention, version pinning.</li>
+          <li><b>Add a Postgres job</b> once Alembic exists, so the production database is exercised before deployment.</li>
+          <li><b>Add a nightly manual-path job</b> — <code>tools/live_lifecycle_check.py</code> against the partner gateway, which is the closest thing to an integration environment.</li>
+        </ol>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

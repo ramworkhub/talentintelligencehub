@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin &amp; deployment guide · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+  <style>
+    figure.annot .shot { position: relative; }
+    figure.annot .pin {
+      position: absolute; z-index: 2; transform: translate(-50%, -50%);
+      min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
+      display: grid; place-items: center; font-family: inherit; font-size: 11px; font-weight: 750;
+      color: #fff; background: #5b4cf0; border: 2px solid #fff;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, .35); pointer-events: none;
+    }
+    figure.annot figcaption b { color: var(--ink); }
+    pre code { white-space: pre; }
+  </style>
+</head>
+<body data-page="guides-admin.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">User guides</div>
+        <h1>Admin &amp; deployment guide</h1>
+        <p class="lede">
+          Operate the workspace: who can do what, the four admin tabs, the flags that decide whether an agent
+          asks or acts, the CSV pool and Hacker News connector, and a Streamlit Community Cloud deployment with
+          its secrets and its ephemeral database. Everything here is verified against
+          <code>Admin.tsx</code>, <code>core/security.py</code>, <code>config/features.yaml</code> and
+          <code>streamlit_app.py</code>.
+        </p>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#identity-and-roles">Demo identity and roles</a>
+          <a href="#admin-tabs">The four admin tabs</a>
+          <a href="#feature-flags">Feature flags</a>
+          <a href="#users-and-roles">Users &amp; roles</a>
+          <a href="#connectors">Connectors: CSV pool and HN</a>
+          <a href="#audit">Audit log</a>
+          <a href="#deploy">Deploy on Streamlit Cloud</a>
+          <a href="#theme">Theme switch</a>
+          <a href="#troubleshooting">Troubleshooting</a>
+          <a href="#operating-checklist">Operating checklist</a>
+        </div>
+
+        <h2 id="identity-and-roles">Demo identity and roles</h2>
+        <p>
+          The seed creates tenant <code>acme</code> and a single user with every role. Sign in with
+          <code>ramworkhub@gmail.com</code> / <code>password</code>; the login form prefills both, and the
+          <code>Use my login</code> chip restores them. Because the account holds
+          <code>platform_admin</code>, it satisfies every permission check — useful for a demo, useless for
+          testing a boundary.
+        </p>
+        <table>
+          <thead><tr><th>Role</th><th>Permissions (from <code>ROLE_PERMISSIONS</code>)</th><th>Practical reach</th></tr></thead>
+          <tbody>
+            <tr><td><code>platform_admin</code></td><td><code>*</code></td><td>Everything, including flag overrides and user changes.</td></tr>
+            <tr><td><code>ta_lead</code></td><td>requisition read/create/update/launch, candidate read/profile, shortlist:decide, approval:decide, interview:read, offer:read, <b>offer:approve</b>, audit:read, sim:run, flag:read</td><td>Can decide every gate in the current workflows — <code>APPROVAL_ROLES</code> admits ta_lead for all six gate kinds.</td></tr>
+            <tr><td><code>recruiter</code></td><td>Same as ta_lead minus <b>offer:approve</b>, audit:read and flag:read</td><td>Owns the pipeline, cannot release an offer or open Administration.</td></tr>
+            <tr><td><code>hiring_manager</code></td><td>requisition read/approve, candidate read/profile, approval:decide, interview:read, offer:read, <b>offer:approve</b></td><td>JD, hiring decision and compensation; cannot run or launch requisitions.</td></tr>
+            <tr><td><code>interviewer</code></td><td>candidate:read, interview:read, interview:feedback</td><td>Scorecards only.</td></tr>
+            <tr><td><code>auditor</code></td><td>candidate:read, audit:read, requisition:read, interview:read, offer:read</td><td>Read-only, including the audit log.</td></tr>
+          </tbody>
+        </table>
+
+        <div class="callout info"><span class="ic">i</span><p>
+          The Administration page itself opens for <code>*</code> or <code>flag:read</code>, which lets a
+          ta_lead read the tabs. Write actions are stricter than the page: flags and users are
+          <code>platform_admin</code>-only at the route level, and the UI surfaces the refusal as a toast
+          (“only platform_admin can override flags per tenant”).
+        </p></div>
+
+        <h2 id="admin-tabs">The four admin tabs</h2>
+        <ol class="steps">
+          <li><b>Feature flags</b> — every declared flag with its key, description, owner, effective state and a toggle; badges mark a tenant override or a value that differs from the config default.</li>
+          <li><b>Users &amp; roles</b> — the tenant roster with role badges, active state and last login; <code>+ Add user</code> and per-row <code>Manage</code>.</li>
+          <li><b>Connectors</b> — adapter list with mode, quota consumed today, cost per profile, last sync and an enable switch.</li>
+          <li><b>Audit log</b> — attributed actions with before/after hashes, trace id and a free-text filter over action and entity type.</li>
+        </ol>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/admin.png" alt="Administration page, feature flags tab with per-flag toggles">
+            <span class="pin" aria-hidden="true" style="left:29%;top:23.2%">1</span>
+            <span class="pin" aria-hidden="true" style="left:35%;top:32%">2</span>
+            <span class="pin" aria-hidden="true" style="left:94%;top:32%">3</span>
+          </div>
+          <figcaption>
+            <b>① Tabs</b> — Feature flags, Users &amp; roles, Connectors, Audit log. The page gate is <code>flag:read</code>, so a ta_lead reaches the tabs but not the writes.
+            <b>② Flag row</b> — key in mono, human description and owner; the owner is the team to ask before changing it, not a permission.
+            <b>③ Toggle</b> — writes a per-tenant override. Resolution is config → environment → tenant override, so the switch shows the effective value, not necessarily the file value.
+          </figcaption>
+        </figure>
+
+        <h2 id="feature-flags">Feature flags</h2>
+        <p>
+          Flags are declared in <code>config/features.yaml</code> and resolved per tenant. A flag that is off
+          makes the agent stop and ask a human instead of acting; it does not disable the capability, it moves
+          the decision.
+        </p>
+        <table>
+          <thead><tr><th>Flag</th><th>Default</th><th>What changes when you flip it</th></tr></thead>
+          <tbody>
+            <tr><td><code>agents.auto_outreach</code></td><td><b>off</b></td><td>On: outreach sends without the per-message gate. Off: every batch waits for <code>outreach_approval</code>.</td></tr>
+            <tr><td><code>agents.auto_schedule</code></td><td>on</td><td>Books interviews in mutually free slots under the approved policy; the confirmation gate remains.</td></tr>
+            <tr><td><code>agents.auto_offer_draft</code></td><td>on</td><td>Lets the offer agent draft for human approval; the release gate is never skipped.</td></tr>
+            <tr><td><code>agents.autonomous_followups</code></td><td><b>off</b></td><td>Scheduled follow-ups without review.</td></tr>
+            <tr><td><code>agents.llm_enrichment</code></td><td><b>off</b></td><td>LLM phrasing and reply classification; the provider is <code>fake</code> in this build, so turning it on does not add intelligence.</td></tr>
+            <tr><td><code>sourcing.iterative_broadening</code></td><td>on</td><td>Broadens the Boolean when the pool is under target; a source of extra low-score candidates.</td></tr>
+            <tr><td><code>sourcing.naukri</code> / <code>linkedin</code> / <code>indeed</code> / <code>referrals</code></td><td>on</td><td>Gate the adapter code. The connector row also has an <code>enabled</code> switch and a mode; both must allow it before it appears in a sourcing mix.</td></tr>
+            <tr><td><code>sim.fault_injection</code></td><td><b>off</b></td><td>Injects adapter failures and latency into simulated runs — for QA only.</td></tr>
+            <tr><td><code>privacy.erasure_requests</code></td><td><b>off</b></td><td>DPDP erasure workflow (Phase 5), not implemented beyond the flag.</td></tr>
+            <tr><td><code>ui.executive_analytics</code></td><td>on</td><td>Leadership analytics screens.</td></tr>
+          </tbody>
+        </table>
+
+        <div class="callout warn"><span class="ic">!</span><p>
+          A flag is not a connector. Naukri’s flag is on by default while its connector is
+          <code>enabled: false</code> in <code>config/app.yaml</code>, so nothing is sourced from it. Check both
+          before promising a channel.
+        </p></div>
+
+        <div class="callout ok"><span class="ic">✓</span><p>
+          <b>What happens next.</b> A flag write is a tenant override, effective on the next resolution — no
+          restart. It is audited as <code>flag.updated</code> with before and after values, so the change is attributable.
+        </p></div>
+
+        <h2 id="users-and-roles">Users &amp; roles</h2>
+        <ol class="steps">
+          <li><b>Open Users &amp; roles</b> — the header counts users in the tenant; the table shows name, email, role badges, status and last login.</li>
+          <li><b><code>+ Add user</code></b> — full name, work email, one initial role. The API generates a <code>Temp-…</code> password and shows it <b>once</b> in the modal; copy it before closing.</li>
+          <li><b><code>Manage</code> a user</b> — tick any combination of the six roles and flip <b>Account active</b>. Multiple roles are additive: permissions are unioned.</li>
+          <li><b>Respect the self-guards</b> — you cannot change your own roles or deactivate your own account; the API rejects it with a validation error, and the UI disables the controls.</li>
+          <li><b>Disable, never delete</b> — there is no delete endpoint. A disabled user keeps their audit history and cannot sign in.</li>
+        </ol>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/admin-users.png" alt="Users and roles tab with the Manage user modal showing role checkboxes">
+            <span class="pin" aria-hidden="true" style="left:28%;top:44.5%">1</span>
+            <span class="pin" aria-hidden="true" style="left:30%;top:56.5%">2</span>
+            <span class="pin" aria-hidden="true" style="left:71%;top:59%">3</span>
+            <span class="pin" aria-hidden="true" style="left:94%;top:28.5%">4</span>
+          </div>
+          <figcaption>
+            <b>① Role checkboxes</b> — six roles, additive; the demo account ticks all of them.
+            <b>② Full access</b> — <code>platform_admin</code> is marked because it bypasses every permission and approval-role check.
+            <b>③ Account active</b> — the audit-safe alternative to deletion; your own row is locked.
+            <b>④ Add user</b> — the temporary password is displayed once, in this modal only.
+          </figcaption>
+        </figure>
+
+        <div class="callout info"><span class="ic">i</span><p>
+          <b>What happens next.</b> A user with a single role hits the gate map immediately: a recruiter can
+          shortlist and confirm but cannot release an offer; a hiring manager can approve the JD, the hire and the
+          compensation but cannot launch a requisition. The gate-by-gate matrix is in the
+          <a href="guides-manager.html">manager guide</a>.
+        </p></div>
+
+        <h2 id="connectors">Connectors: CSV pool and HN</h2>
+        <p>
+          Only two channels are live by default: <b>hn</b> (mode <code>live</code>, quota 1000/day, no cost) and
+          <b>manual</b> (mode <code>simulated</code>, effectively unlimited, the CSV pool). Internal, Naukri,
+          LinkedIn, Indeed and referrals are registered but disabled. The
+          <a href="guides-recruiter.html">recruiter guide</a> covers how these appear in a run.
+        </p>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/job-boards-live.png" alt="Job boards page with connector stat cards and per-board cards showing mode, quota and test state">
+            <span class="pin" aria-hidden="true" style="left:25%;top:25.5%">1</span>
+            <span class="pin" aria-hidden="true" style="left:39%;top:37.5%">2</span>
+            <span class="pin" aria-hidden="true" style="left:39.5%;top:61%">3</span>
+            <span class="pin" aria-hidden="true" style="left:22.5%;top:62.8%">4</span>
+          </div>
+          <figcaption>
+            <b>① Portfolio view</b> — connected boards, profiles pulled today, metered spend, and the live/simulated mix.
+            <b>② Mode and health</b> — <code>live</code> vs <code>simulated</code> plus the connector’s own health; a live board without credentials shows <code>needs setup</code>, never a silent fallback.
+            <b>③ Test evidence</b> — last test verdict and age; activation is only offered after a pass in the current session.
+            <b>④ Configure / Sync now</b> — the wizard for credentials, quota and activation; sync is the only call that spends quota. This capture predates the current defaults (it shows Naukri live), so read the badges, not the vendor names, as the current state.
+          </figcaption>
+        </figure>
+
+        <h3>Adding a CSV pool</h3>
+        <ol class="steps">
+          <li><b>Open <code>/sourcing</code></b> — the <b>Manual sourcing — CSV upload</b> card sits above the connector grid and shows the current pool size.</li>
+          <li><b>Prepare the file</b> — a header row is mandatory; one row per person. Headers are aliased case-insensitively: <code>name</code>/<code>fullname</code> → full_name, <code>title</code>/<code>designation</code> → current_title, <code>employer</code>/<code>company</code> → current_employer, <code>experience</code> → total_experience, <code>notice</code> → notice_days, <code>resume</code> → resume_text, plus <code>email</code>, <code>phone</code>/<code>mobile</code>, <code>location</code>/<code>city</code>, <code>skills</code>, <code>domains</code>, <code>source</code>.</li>
+          <li><b>Pick the file</b> — the card parses locally and reports rows plus how many carry a valid email; rows without an email are skipped because outreach needs a contact channel.</li>
+          <li><b>Press <code>Import N</code></b> — the result line reports imported, updated, skipped and the new pool size. Re-importing the same email updates the record rather than duplicating it.</li>
+          <li><b>Use it</b> — the <code>manual</code> channel serves the pool to every requisition; launch or re-launch one and the Sourced card foot shows the split (for example <code>hn 25 · manual 3</code>).</li>
+        </ol>
+
+        <p>
+          API equivalents: <code>POST /api/v1/sourcing/pool/import</code> with <code>{"rows": [...]}</code>, and
+          <code>GET /api/v1/sourcing/pool</code> for the count. Emails are encrypted at rest with the field key.
+        </p>
+
+        <div class="callout warn"><span class="ic">!</span><p>
+          Keep the header names close to the aliases. An unrecognised header is carried through under its
+          lowercased name and simply is not read by the parser, which looks like “imported but unmatched”.
+          The reliable minimum is <code>name,email,title,skills</code> plus <code>experience</code>.
+        </p></div>
+
+        <h3>Testing the Hacker News connector</h3>
+        <ol class="steps">
+          <li><b>Open the HN card on <code>/sourcing</code></b> — “Hacker News — Who wants to be hired”, mode <code>live</code>, quota 1000/day, cost $0.</li>
+          <li><b>Press <code>Configure</code></b> — the wizard runs three steps: <b>Access</b> (mode and credentials; HN needs none), <b>Test</b> (handshake and samples), <b>Activate</b> (quota and cost).</li>
+          <li><b>Run the test</b> — a read-only call: reachability, auth, profiles found, latency and a sample. It does not enable the connector and does not spend quota.</li>
+          <li><b>Activate only after a pass</b> — the wizard blocks activation without a passing test in the session; any credential or mode change invalidates that evidence.</li>
+          <li><b>Use <code>Sync now</code> when you need profiles immediately</b> — it is the metered call; the daily quota bar and “last sync” update from it. Errors land on the connector card as <code>last_error</code>.</li>
+        </ol>
+
+        <p>
+          The adapter reads the monthly thread through the public Algolia HN API, imports only top-level comments
+          that carry an email, and records <code>consent.basis = public_post</code> with the thread URL. Live
+          adapters fail closed: no credentials means a configuration error and zero profiles, never scraping and
+          never a silent switch to fixtures.
+        </p>
+
+        <div class="callout ok"><span class="ic">✓</span><p>
+          <b>What happens next.</b> A passing test stores the verdict, latency and sample on the connector; the
+          recruiter sees <code>passed</code> with an age, and the next sourcing step can draw from the board if it
+          is enabled and its flag allows it.
+        </p></div>
+
+        <h2 id="audit">Audit log</h2>
+        <p>
+          Every consequential action is attributed: who, what, on which entity, with a before and after hash and
+          a trace id. Approval decisions additionally carry the payload hash that was approved, which is how a
+          later “the JD changed after approval” claim is settled.
+        </p>
+        <ul>
+          <li><b>Filter</b> — a single free-text box over action and entity type, e.g. <code>approval</code>, <code>requisition</code>, <code>interview</code>.</li>
+          <li><b>Actors</b> — a user id for human actions, <code>system</code> for scheduler and agent transitions.</li>
+          <li><b>Hashes</b> — displayed truncated to eight characters; the full values are in the API response.</li>
+          <li><b>Retention</b> — no pruning in this build; the table grows with the demo database and disappears with it on Streamlit Cloud.</li>
+        </ul>
+
+        <h2 id="deploy">Deploy on Streamlit Cloud</h2>
+        <p>
+          Streamlit cannot serve the React SPA. <code>streamlit_app.py</code> is a Streamlit front end over the
+          same live API: it starts FastAPI in a background thread on <code>127.0.0.1:8765</code>, enables the
+          scheduler and seeds the demo workspace on first boot. The React app remains the full product UI.
+        </p>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/streamlit-hub-v2.png" alt="Streamlit Talent Intelligence Hub with sidebar navigation and KPI cards">
+            <span class="pin" aria-hidden="true" style="left:8%;top:25%">1</span>
+            <span class="pin" aria-hidden="true" style="left:90%;top:5.5%">2</span>
+            <span class="pin" aria-hidden="true" style="left:66%;top:84%">3</span>
+          </div>
+          <figcaption>
+            <b>① Pages</b> — Talent Intelligence Hub, Requisitions, Approvals, Candidates, Job boards, Workflows, then Sign out; a narrower surface than the React app by design.
+            <b>② Generate demo pipeline</b> — creates a requisition, imports three demo candidates and approves the gates it meets until candidates are shortlisted or contacted — a one-click demo.
+            <b>③ Source mix</b> — the honest channel split (<code>hn</code>, <code>manual</code>) from the same API the React app reads.
+          </figcaption>
+        </figure>
+
+        <ol class="steps">
+          <li><b>Push the repository to GitHub</b> — public, for the free Community Cloud tier. Required files: <code>streamlit_app.py</code>, <code>backend/</code>, <code>config/</code>, <code>requirements.txt</code>.</li>
+          <li><b>Create the app</b> — <a href="https://share.streamlit.io">share.streamlit.io</a> → <b>New app</b> → pick the repo and branch. Main file: <code>streamlit_app.py</code>. Python: <b>3.12</b>.</li>
+          <li><b>Paste secrets</b> — App → <b>Settings → Secrets</b>, as TOML. Generate each secret with <code>python -c "import secrets; print(secrets.token_urlsafe(48))"</code>.</li>
+          <li><b>Deploy and watch the first boot</b> — the app waits up to 45 seconds for <code>/healthz</code> on the loopback port; a boot failure surfaces as “API did not start” rather than a blank page.</li>
+          <li><b>Sign in and smoke-test</b> — demo credentials, KPIs render, <b>Generate demo pipeline</b> moves the funnel, and the requisition list shows a live run.</li>
+        </ol>
+
+        <pre><code># Streamlit Cloud → Settings → Secrets
+SECURITY_JWT_SECRET = "&lt;48 random chars&gt;"
+SECURITY_FIELD_KEY  = "&lt;another 48 random chars&gt;"
+DEMO_EMAIL          = "ramworkhub@gmail.com"
+DEMO_PASSWORD       = "change-this"
+
+# optional: replace ephemeral SQLite with a managed Postgres
+# DATABASE_URL = "postgresql+psycopg://user:pass@host:5432/talentorigin"</code></pre>
+
+        <table>
+          <thead><tr><th>Secret</th><th>Effect</th><th>If it changes</th></tr></thead>
+          <tbody>
+            <tr><td><code>SECURITY_JWT_SECRET</code></td><td>Signs access tokens (8-hour expiry).</td><td>Every existing session is invalid; users sign in again.</td></tr>
+            <tr><td><code>SECURITY_FIELD_KEY</code></td><td>Encrypts candidate email/phone at rest.</td><td>Rows encrypted with the old key become unreadable; keep it stable or reset the database.</td></tr>
+            <tr><td><code>DATABASE_URL</code></td><td>Overrides the default SQLite path.</td><td>Point it at Postgres to survive reboots; add <code>psycopg[binary]</code> to <code>requirements.txt</code>.</td></tr>
+            <tr><td><code>DEMO_EMAIL</code> / <code>DEMO_PASSWORD</code></td><td>Prefill the Streamlit sign-in form.</td><td>The new values are what visitors see prefilled — change them before sharing the URL.</td></tr>
+            <tr><td><code>ACCESS_CODE</code></td><td>Shared gate in front of the Streamlit UI.</td><td>Visitors must enter the code before the demo login. Unset means the app opens directly to the seeded admin.</td></tr>
+          </tbody>
+        </table>
+
+        <div class="callout warn"><span class="ic">!</span><p>
+          <b>Set ACCESS_CODE before sharing.</b> It is a shared secret, not user authentication: everyone
+          with the code sees the same seeded admin workspace. Keep synthetic data only and rotate the
+          code when access changes.
+        </p></div>
+
+        <div class="callout warn"><span class="ic">!</span><p>
+          <b>The filesystem is ephemeral.</b> SQLite lives at
+          <code>/tmp/talentorigin-streamlit.db</code> and resets on reboot or redeploy, taking requisitions,
+          approvals, audit rows and the CSV pool with it. Seeding runs again on the fresh database. For anything
+          beyond a demo, set <code>DATABASE_URL</code> to managed Postgres and keep the
+          <code>SECURITY_*</code> secrets stable so tokens and encrypted fields survive.
+        </p></div>
+
+        <p>
+          Idle apps sleep on Community Cloud. On wake, <code>boot()</code> runs again and the scheduler resumes
+          from durable state — but only if the database survived. A reboot through the app menu is the same event:
+          expect a reseeded demo workspace, not your previous session.
+        </p>
+
+        <h2 id="theme">Theme switch</h2>
+        <p>
+          The React app ships one design in two themes. The control is at the bottom of the left rail
+          (<b>Light</b> / <b>Dark</b>) and mirrored by the moon/sun button in the top bar. The choice is stored in
+          <code>localStorage</code> under <code>hiring.theme</code>; with no stored value the app follows the OS
+          <code>prefers-color-scheme</code>. Streamlit pages follow the Streamlit theme setting in the app menu,
+          not this switch.
+        </p>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/theme-light.png" alt="Light theme of the Talent Intelligence Hub with the theme switch in the sidebar footer">
+            <span class="pin" aria-hidden="true" style="left:7.6%;top:88.4%">1</span>
+            <span class="pin" aria-hidden="true" style="left:95.8%;top:3.9%">2</span>
+          </div>
+          <figcaption>
+            <b>① Light / Dark control</b> — the active segment reflects the current mode; the setting survives reloads.
+            <b>② Top-bar toggle</b> — the same state, one click away, for when the rail is collapsed.
+          </figcaption>
+        </figure>
+
+        <h2 id="troubleshooting">Troubleshooting</h2>
+        <div class="callout bad"><span class="ic">×</span><p>
+          <b>First response:</b> read the refusal, not the screen. Admin errors name the rule that blocked you
+          (“only platform_admin…”, “API did not start”), and that string tells you whether this is a role, a
+          config or a boot problem.
+        </p></div>
+        <table>
+          <thead><tr><th>Symptom</th><th>Likely cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr><td>Administration shows “Admin access required”</td><td>The page gate is <code>*</code> or <code>flag:read</code>; an auditor has <code>audit:read</code> but not <code>flag:read</code></td><td>Sign in as platform_admin or ta_lead. The audit API may still be reachable for the auditor even though the page is not.</td></tr>
+            <tr><td>Flag toggle returns “only platform_admin can override flags per tenant”</td><td>ta_lead can read flags but not write them</td><td>Use a platform_admin account; this is intentional.</td></tr>
+            <tr><td>CSV import says skipped rows</td><td>Missing or invalid email in those rows</td><td>Fix the email column and re-import; existing records update by email.</td></tr>
+            <tr><td>HN sync returns 0 profiles</td><td>Thread has no comments with emails, or the API is unreachable</td><td>Check the connector’s <code>last_error</code> and last test. Zero is a valid result; an error is not.</td></tr>
+            <tr><td>“needs setup” on a partner board</td><td>Mode is live with no credentials</td><td>Run the wizard’s Access step, test, then activate. There is no simulated fallback for a live board.</td></tr>
+            <tr><td>Streamlit app loops on “Starting TalentOrigin…”</td><td>The in-process API did not come up within 45 s</td><td>Check the app logs for the uvicorn error; usually a missing dependency or an unwritable database path.</td></tr>
+            <tr><td>Data vanished after a reboot</td><td>Ephemeral SQLite in <code>/tmp</code></td><td>Expected on Community Cloud. Re-seed, or move to Postgres via <code>DATABASE_URL</code>.</td></tr>
+            <tr><td>Everyone signed out after a redeploy</td><td><code>SECURITY_JWT_SECRET</code> regenerated because it was not in secrets</td><td>Pin the secret; without it the app generates a fresh one per boot.</td></tr>
+            <tr><td>Candidate emails render garbled after a key change</td><td><code>SECURITY_FIELD_KEY</code> changed under existing rows</td><td>Restore the old key, or reset the database and re-import.</td></tr>
+          </tbody>
+        </table>
+
+        <h2 id="operating-checklist">Operating checklist</h2>
+        <ul>
+          <li>One named owner per flag; <code>auto_outreach</code> stays off until the messaging path is real.</li>
+          <li>Every live connector has a passing test with a visible age; no credentials, no activation.</li>
+          <li>Users are disabled, never deleted; role changes are deliberate and reviewed.</li>
+          <li>Secrets are pinned in the platform, not generated per boot; field key backed up with the database.</li>
+          <li>On Streamlit Cloud, assume the data is disposable and say so before a demo.</li>
+          <li>Read the audit log after any incident — hashes and actor ids are the evidence.</li>
+        </ul>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

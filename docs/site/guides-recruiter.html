@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recruiter guide · TalentOrigin docs</title>
+  <link rel="stylesheet" href="assets/site.css">
+  <style>
+    figure.annot .shot { position: relative; }
+    figure.annot .pin {
+      position: absolute; z-index: 2; transform: translate(-50%, -50%);
+      min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
+      display: grid; place-items: center; font-family: inherit; font-size: 11px; font-weight: 750;
+      color: #fff; background: #5b4cf0; border: 2px solid #fff;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, .35); pointer-events: none;
+    }
+    figure.annot figcaption b { color: var(--ink); }
+    .steps li code, p code, td code { white-space: nowrap; }
+  </style>
+</head>
+<body data-page="guides-recruiter.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <a class="badge" href="index.html">Docs home</a>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+      <article class="doc">
+        <div class="eyebrow">User guides</div>
+        <h1>Recruiter guide: one requirement to a released offer</h1>
+        <p class="lede">
+          The recruiter owns the run: create the requirement, launch it, carry the JD through approval,
+          watch live sourcing and screening, decide the shortlist, release outreach, work replies,
+          confirm interview slots and hand a hire to the offer gate. Every step below is written against
+          the React app in <code>frontend/src</code> and the workflow definitions in <code>config/workflows</code>.
+        </p>
+
+        <div class="toc">
+          <b>On this page</b>
+          <a href="#before-you-start">Before you start</a>
+          <a href="#sign-in">1. Sign in with the demo identity</a>
+          <a href="#create-requirement">2. Create the requirement</a>
+          <a href="#launch">3. Launch the pipeline</a>
+          <a href="#jd-gate">4. Approve the JD gate</a>
+          <a href="#sourcing">5. Watch sourcing and screening</a>
+          <a href="#shortlist">6. Select the shortlist</a>
+          <a href="#outreach">7. Approve outreach drafts</a>
+          <a href="#replies-and-interviews">8. Replies, slots and scorecards</a>
+          <a href="#offer">9. Move to offer</a>
+          <a href="#role-boundaries">Role boundaries</a>
+          <a href="#troubleshooting">Troubleshooting</a>
+          <a href="#checklist">Run checklist</a>
+        </div>
+
+        <h2 id="before-you-start">Before you start</h2>
+        <p>
+          One demo account holds every role, so you can walk the whole lifecycle without switching logins.
+          Role checks still run in the API (<code>core/security.py</code>) — the UI hides buttons, the API
+          refuses the call.
+        </p>
+        <table>
+          <thead><tr><th>Item</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>Email</td><td><code>ramworkhub@gmail.com</code></td></tr>
+            <tr><td>Password</td><td><code>password</code></td></tr>
+            <tr><td>Persona</td><td>Ramkee Pothula — Talent Acquisition Leader</td></tr>
+            <tr><td>Roles held</td><td>platform_admin, ta_lead, recruiter, hiring_manager, interviewer, auditor</td></tr>
+            <tr><td>Tenant</td><td><code>acme</code> (a second tenant, Globex, exists only to prove isolation)</td></tr>
+          </tbody>
+        </table>
+
+        <table>
+          <thead><tr><th>Capability</th><th>In this build</th><th>What it means for you</th></tr></thead>
+          <tbody>
+            <tr><td>Sourcing</td><td>Hacker News “Who wants to be hired?” (live) + CSV talent pool</td><td>Real public profiles arrive; Naukri, LinkedIn, Indeed and referrals stay disabled until credentials exist.</td></tr>
+            <tr><td>Email / WhatsApp</td><td>Simulated transport with delivery receipts</td><td>Nothing leaves the machine. “Sent” means the simulated provider accepted the message.</td></tr>
+            <tr><td>Calendar</td><td>Simulated availability search</td><td>Slots are proposed by the agent; approving the gate creates the event and join link.</td></tr>
+            <tr><td>LLM</td><td><code>fake</code> provider by default</td><td>JD wording and reply classification are deterministic — same input, same output.</td></tr>
+            <tr><td>Everything else</td><td>Real</td><td>Orchestration, matching, screening, approvals, audit and analytics all run for real.</td></tr>
+          </tbody>
+        </table>
+
+        <h2 id="sign-in">1. Sign in with the demo identity</h2>
+        <ol class="steps">
+          <li><b>Open the app</b> — the React app runs at <code>http://localhost:5173</code> in local dev (<code>npm run dev</code>); the API listens on <code>http://localhost:8010</code>. On Streamlit Cloud the sign-in form is part of the Streamlit page.</li>
+          <li><b>Confirm the prefilled credentials</b> — the login card already contains the demo email and password. The chip labelled <code>Use my login</code> resets both fields if someone edited them.</li>
+          <li><b>Sign in</b> — you land on <code>/</code>, the Talent Intelligence Hub. The left rail shows Hiring, Automation and Insight &amp; Control groups; the bell polls pending approvals and failed runs every 20 seconds.</li>
+        </ol>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/dashboard-v3-light.png" alt="Talent Intelligence Hub with KPI cards, pipeline flow and needs-attention panel">
+            <span class="pin" aria-hidden="true" style="left:7.6%;top:11%">1</span>
+            <span class="pin" aria-hidden="true" style="left:28%;top:25%">2</span>
+            <span class="pin" aria-hidden="true" style="left:82%;top:43%">3</span>
+          </div>
+          <figcaption>
+            <b>① Signed-in identity</b> — the sidebar card shows the persona and designation the API will attribute every decision to.
+            <b>② Portfolio KPIs</b> — open requisitions, candidates sourced, shortlisted, interviews/offers; “above the evidence floor” is the count that clears 55/100.
+            <b>③ Needs attention</b> — approvals blocking runs, open conversations and failed runs, with <code>Open approval inbox</code> as the fastest route to work.
+          </figcaption>
+        </figure>
+
+        <div class="callout info"><span class="ic">i</span><p>
+          The rail labels and the routes differ slightly: <b>HITL Inbox</b> is <code>/approvals</code>,
+          <b>Job boards</b> is <code>/sourcing</code>, <b>Agent runs</b> is <code>/workflows</code>,
+          <b>Workflow map</b> is <code>/workflows/definitions</code>. Screenshots in this guide were taken
+          across builds, so a label may read “Sourcing Hub” or “Job boards” for the same screen.
+        </p></div>
+
+        <h2 id="create-requirement">2. Create the requirement</h2>
+        <ol class="steps">
+          <li><b>Go to Requisitions</b> — <code>/requisitions</code>. The header carries <code>Simulate</code> and <code>New requirement</code>.</li>
+          <li><b>Open <code>+ New requirement</code></b> — the modal is prefilled with a working Java/BFSI brief so the form is never empty on a demo.</li>
+          <li><b>Fill the structured fields</b> — job title, client/business unit, location, work mode (hybrid, onsite, remote), min/max experience, positions, notice preference in days. These fields drive matching weights, not just display: notice preference and experience band are scored.</li>
+          <li><b>Paste the job description</b> — the intake agent extracts must-haves, nice-to-haves, seniority, knockouts, screening questions and a Boolean string from this text. Write must-haves as an explicit list; a prose paragraph produces a thinner criteria set.</li>
+          <li><b>Press <code>Create draft</code></b> — you are taken to <code>/requisitions/&lt;id&gt;</code>. Status is <b>Draft</b>, no run exists yet, and the Pipeline stat card reads “not launched”.</li>
+        </ol>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/requisitions-v3.png" alt="Requisitions list with status filter chips and a table of requirements">
+            <span class="pin" aria-hidden="true" style="left:91.5%;top:10.1%">1</span>
+            <span class="pin" aria-hidden="true" style="left:24%;top:22.5%">2</span>
+            <span class="pin" aria-hidden="true" style="left:71%;top:33.5%">3</span>
+            <span class="pin" aria-hidden="true" style="left:84%;top:34.8%">4</span>
+          </div>
+          <figcaption>
+            <b>① New requirement</b> — creates a draft only; nothing is sourced or sent until you launch.
+            <b>② Status filters</b> — Draft, Awaiting approval, Sourcing, Outreach, Closed, each with a live count.
+            <b>③ Progress badges</b> — “2 short / 0 int” is human-approved shortlist versus interviews.
+            <b>④ Status chip</b> — the single source of truth for where the requirement sits; <code>draft</code> means launch is the next action.
+          </figcaption>
+        </figure>
+
+        <div class="callout warn"><span class="ic">!</span><p>
+          A requirement is created as a draft and stays inert until launched. If the brief is empty the launch
+          is refused with “add a job description or at least one skill before launching” — fix the description
+          rather than creating a second requisition.
+        </p></div>
+
+        <h2 id="launch">3. Launch the pipeline</h2>
+        <ol class="steps">
+          <li><b>Open the requisition</b> — the header shows client, location, band, positions and age; the buttons are status-aware.</li>
+          <li><b>Press <code>Launch pipeline</code></b> — available only while the status is Draft (also offered inside the empty pipeline state).</li>
+          <li><b>Watch the live badge</b> — the page polls every four seconds while the run is active and shows <code>live · &lt;current node&gt;</code>: <code>intake</code>, then <code>jd</code>, then the gate.</li>
+          <li><b>Read the stat cards</b> — Sourced, Shortlisted, In conversation and Pipeline. Pipeline flips from “not launched” to <code>waiting approval</code> as soon as the JD gate is raised.</li>
+          <li><b>Open the Agent run tab</b> — committed steps, the append-only event stream, retries and cost; <code>Open in run explorer</code> goes to <code>/workflows/&lt;run id&gt;</code>.</li>
+        </ol>
+
+        <p>
+          Server-side, launch starts the pinned definition <code>requisition_pipeline</code> v1 with
+          <code>intake → jd → gate_jd</code>, sets the requisition to <b>pending_approval</b> and records
+          <code>requisition.launched</code> in the audit log. The run is durable from the first step: if the
+          API is restarted mid-run, the scheduler resumes it.
+        </p>
+
+        <div class="callout ok"><span class="ic">✓</span><p>
+          <b>What happens next.</b> The intake agent writes structured criteria, the JD agent drafts the
+          description, and the run stops at <code>gate_jd</code> with a 24-hour SLA. Expected result: status
+          <b>Awaiting approval</b>, one item in <code>/approvals</code>, Pipeline stat <b>waiting approval</b>.
+        </p></div>
+
+        <h2 id="jd-gate">4. Approve the JD gate</h2>
+        <ol class="steps">
+          <li><b>Open <code>/approvals</code></b> — the gate is titled “Approve job description and screening criteria”; the card carries the role badge, the due time and a <code>Run →</code> link.</li>
+          <li><b>Read the packet before approving</b> — JD summary, must-have chips, <b>Knockouts</b>, <b>Screening questions</b>. These become the matching weights and the screening flags, so a wrong must-have poisons every downstream score.</li>
+          <li><b>Check the band and notice preference against the brief</b> — an experience band that is too narrow shows up as `experience_below_minimum` flags on good candidates.</li>
+          <li><b>Add a decision note</b> — required in practice for rejections; it is written to the audit trail with your user id and the payload hash.</li>
+          <li><b>Press <code>Approve</code></b> — the run advances to <code>source</code> and the requisition status becomes <b>Sourcing</b>.</li>
+        </ol>
+
+        <div class="callout ok"><span class="ic">✓</span><p>
+          <b>What happens next.</b> The sourcing agent queries the enabled connectors, normalises profiles,
+          de-duplicates on email, then fans out one <code>candidate_screening</code> child run per profile
+          (parse → match → screen). The join has a 30-minute timeout and proceeds on timeout, so a slow
+          connector delays but does not block the shortlist.
+        </p></div>
+
+        <div class="callout warn"><span class="ic">!</span><p>
+          <b>Rejecting sends the run backwards, not forward.</b> <code>gate_jd</code> has <code>on_reject: intake</code>:
+          the JD is re-drafted with your note as context, a new epoch starts and a fresh gate is raised. Expect a
+          second review round, not a cancelled requirement. The gate is addressed to <b>hiring_manager</b>;
+          <code>APPROVAL_ROLES</code> also admits <b>ta_lead</b>, and the demo identity also holds <b>platform_admin</b>, which bypasses the role check entirely.
+          A recruiter-only account sees “Your role cannot decide this gate” and the buttons stay disabled.
+        </p></div>
+
+        <h2 id="sourcing">5. Watch sourcing and screening</h2>
+        <p>
+          Two channels feed the pool today. <b>hn</b> reads the monthly Hacker News “Who wants to be hired?”
+          thread through the public Algolia API; only top-level comments that carry an email are imported, and
+          each profile records <code>consent.basis = public_post</code> with the thread URL. <b>manual</b> serves
+          rows from the CSV talent pool imported on <code>/sourcing</code>. A run stops at 40 profiles, with at
+          most 25 pulled per board per iteration.
+        </p>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/hn-live-pipeline.png" alt="Requisition detail showing live HN sourcing, stage counts and screened candidate cards">
+            <span class="pin" aria-hidden="true" style="left:34%;top:9.7%">1</span>
+            <span class="pin" aria-hidden="true" style="left:28.5%;top:23%">2</span>
+            <span class="pin" aria-hidden="true" style="left:47%;top:39%">3</span>
+            <span class="pin" aria-hidden="true" style="left:52.5%;top:47%">4</span>
+          </div>
+          <figcaption>
+            <b>① Live badge</b> — <code>live · gate_outreach</code> tells you the run is parked on a human gate, not broken.
+            <b>② Sourced card</b> — the foot reads the channel mix (<code>hn 25</code>), the only place the source is visible per requisition.
+            <b>③ Stage counts</b> — Sourced / Parsed / Matched / Screened / Shortlisted / Contacted / Responded / Interview / Offer / Hired; a stage with a count is a column on the board.
+            <b>④ Candidate card</b> — score out of 100, matched skills, location, notice and a <code>review</code> flag when screening wants a human.
+          </figcaption>
+        </figure>
+
+        <p>
+          Screening is deterministic. Each profile gets a weighted score (must-have skills 35%, relevant
+          experience 20%, domain 15%, responsibilities 15%, location 10%, notice 5%), a recommendation band
+          (<b>strong match</b> ≥ 75, <b>match</b> ≥ 55, <b>hold</b> below) and a <code>needs_review</code> flag
+          when it passes with caveats. Review flags are literal: <code>skill_gap:…</code>,
+          <code>experience_below_minimum</code>, <code>notice_period_N_days</code>,
+          <code>low_parse_confidence</code>, <code>location_mismatch</code>.
+        </p>
+
+        <ol class="steps">
+          <li><b>Use the stage chips</b> — the row under the tabs filters the board; use <b>Applications</b> when you want a sortable table with score, must-haves, gaps and notice.</li>
+          <li><b>Open a card</b> — the drawer shows the match summary and confidence, the weighted breakdown with evidence per criterion, matched and missing must-haves, screening flags and the raw contact channel.</li>
+          <li><b>Read “Not evidenced”, not “weak”</b> — the matcher only reports what the résumé text supports. A missing skill is a question to ask, not a verdict on the person.</li>
+          <li><b>Refresh</b> — the page polls itself while the run is live; use <code>Refresh</code> only after a run finishes or after you change a stage manually.</li>
+        </ol>
+
+        <div class="callout ok"><span class="ic">✓</span><p>
+          <b>What happens next.</b> When the last child screening run commits, the shortlist agent ranks
+          everyone who clears the 55/100 floor and proposes at most 12 candidates as the shortlist gate.
+        </p></div>
+
+        <h2 id="shortlist">6. Select the shortlist</h2>
+        <ol class="steps">
+          <li><b>Open <code>/approvals</code></b> — card “Review AI shortlist and approve candidates to contact”. The summary reads like “11 of 23 profiles meet the evidence floor (55/100); top 11 proposed for review.”</li>
+          <li><b>Tick the candidates you want contacted</b> — the first three arrive pre-selected. Each row carries title, location, notice, matched skills, gaps and the score.</li>
+          <li><b>Read the gaps before ticking</b> — the gap line under a name is the objection the candidate will hear on the call; if it is fatal, leave the box clear instead of relying on outreach to filter.</li>
+          <li><b>Confirm the count</b> — the header shows <code>Approve N</code> and the footer <code>Approve</code>; both are disabled at zero selections, and the API refuses an empty selection.</li>
+          <li><b>Press <code>Approve N</code></b> — selected applications move to <b>Shortlisted</b> (<code>stage = approved</code>, <code>shortlisted = true</code>).</li>
+        </ol>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/inbox.png" alt="Human-in-the-loop inbox showing a shortlist approval with candidate checkboxes and scores">
+            <span class="pin" aria-hidden="true" style="left:50%;top:19.5%">1</span>
+            <span class="pin" aria-hidden="true" style="left:22%;top:32.5%">2</span>
+            <span class="pin" aria-hidden="true" style="left:86%;top:19.5%">3</span>
+            <span class="pin" aria-hidden="true" style="left:33%;top:34.1%">4</span>
+          </div>
+          <figcaption>
+            <b>① Gate header</b> — gate kind, pending state, the role it is addressed to and the due time; a gate blocks the run until someone decides.
+            <b>② Selection</b> — checkboxes, not drag-and-drop: the gate is a decision record, not a board.
+            <b>③ Approve N</b> — disabled until at least one box is ticked; approval is not “approve all”.
+            <b>④ Gaps</b> — the amber line under each candidate is the matcher’s objection, carried into the gate payload verbatim.
+          </figcaption>
+        </figure>
+
+        <div class="callout ok"><span class="ic">✓</span><p>
+          <b>What happens next.</b> The candidate engagement agent drafts one message per selected candidate
+          and raises <code>outreach_approval</code>; the requisition status becomes <b>Outreach</b>.
+          Nothing is sent at this point.
+        </p></div>
+
+        <div class="callout bad"><span class="ic">×</span><p>
+          <b>Rejecting the shortlist cancels the pipeline.</b> The branch is <code>on_reject: end_cancelled</code>:
+          the run ends with outcome <code>cancelled</code>, no messages are drafted, and the candidates stay at
+          <b>Screened</b>. To change one candidate, deselect them; reject only when the whole slate is wrong.
+        </p></div>
+
+        <h2 id="outreach">7. Approve outreach drafts</h2>
+        <ol class="steps">
+          <li><b>Open the gate</b> — “Approve candidate outreach messages”. Each draft shows candidate, channel, subject and body.</li>
+          <li><b>Edit before you approve, not after</b> — the payload is hashed when the gate is raised; the approval records that exact payload. If a draft is wrong, reject the gate and let the run re-draft, or fix the criteria upstream.</li>
+          <li><b>Check the channel</b> — email is simulated: the provider returns a receipt and an idempotency key, and the UI says delivered. It is not evidence that a real inbox received anything.</li>
+          <li><b>Press <code>Approve</code></b> — the send step runs, each application moves to <b>Contacted</b>, and one <code>candidate_outreach</code> v2 run starts per candidate.</li>
+        </ol>
+
+        <div class="callout info"><span class="ic">i</span><p>
+          This gate exists because the feature flag <code>agents.auto_outreach</code> is <b>off</b> by default.
+          Turning it on removes the per-message approval — an admin decision, not a recruiter one. The flag owner
+          is <code>ta-lead</code>; see the <a href="guides-admin.html">admin guide</a>.
+        </p></div>
+
+        <div class="callout ok"><span class="ic">✓</span><p>
+          <b>What happens next.</b> Each outreach run parks on the <code>candidate_reply</code> signal with a
+          72-hour timeout (<code>4320</code> minutes); on timeout the run ends as <code>expired</code>.
+          A reply is the only thing that moves it forward.
+        </p></div>
+
+        <h2 id="replies-and-interviews">8. Replies, slots and scorecards</h2>
+        <p>
+          Replies are untrusted input. The classifier can change intent, never grant a tool: <b>interested</b>
+          and <b>negotiating</b> route to scheduling, everything else ends the conversation as
+          <code>declined</code>. Where to work them:
+        </p>
+        <ul>
+          <li><b>Conversations</b> (<code>/communications</code>) — the thread per candidate with direction and delivery state.</li>
+          <li><b>Application drawer</b> — open a candidate from the pipeline board or the Applications table; the drawer carries the match, screening, feedback and the action block.</li>
+          <li><b>Interviews</b> (<code>/interviews</code>) — every proposed and confirmed slot, grouped by day.</li>
+        </ul>
+
+        <ol class="steps">
+          <li><b>Open the application</b> — pipeline card or <code>Review</code> in the Applications tab.</li>
+          <li><b>Read the reply</b> — the drawer shows the inbound message; in this build you inject one with the <b>Interested</b>, <b>Negotiating</b> or <b>Not interested</b> buttons (or type it), which is a dev-only signal injection requiring <code>sim:run</code>.</li>
+          <li><b>Wait for the scheduling step</b> — the agent looks for mutual availability, creates the interview as <b>proposed</b>, moves the application to <b>Interview</b> and raises <code>interview_confirm</code> with a 12-hour SLA.</li>
+          <li><b>Confirm the slot in <code>/approvals</code></b> — the card shows the proposed slot and up to three alternatives. Approving creates the calendar event and the join link and sends the “Interview confirmed” email.</li>
+          <li><b>Check <code>/interviews</code></b> — the row flips from <b>Awaiting confirmation</b> to <b>Scheduled</b>; the drawer now shows panel ids and the meeting link.</li>
+          <li><b>Record the scorecard</b> — from the interview drawer: Technical, Communication, Domain on 1–5, a panel outcome (<b>proceed</b>, <b>hold</b>, <b>reject</b>) and free-text notes. All three scores and the outcome are required.</li>
+        </ol>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/interview-feedback.png" alt="Interview drawer with panel, join details and the 1 to 5 scorecard form">
+            <span class="pin" aria-hidden="true" style="left:57.8%;top:11.4%">1</span>
+            <span class="pin" aria-hidden="true" style="left:76%;top:52.5%">2</span>
+            <span class="pin" aria-hidden="true" style="left:76%;top:60.5%">3</span>
+            <span class="pin" aria-hidden="true" style="left:61%;top:74.5%">4</span>
+          </div>
+          <figcaption>
+            <b>① Status and slot</b> — <code>scheduled</code> plus the UTC-stored window, rendered in your local timezone.
+            <b>② Three criteria</b> — no overall score to hide behind; the average is computed from these three.
+            <b>③ Panel outcome</b> — proceed, hold or reject; this is what the hiring-decision gate reads.
+            <b>④ Record feedback</b> — writes the scorecard, completes the interview and fires the <code>interview_feedback</code> signal.
+          </figcaption>
+        </figure>
+
+        <div class="callout ok"><span class="ic">✓</span><p>
+          <b>What happens next.</b> Recording feedback completes the interview and signals the run; the
+          interview-intelligence agent summarises the panel packet (scores, average, strengths, concerns) and
+          raises <code>hiring_decision</code> with a 48-hour SLA for the hiring manager.
+        </p></div>
+
+        <div class="callout warn"><span class="ic">!</span><p>
+          <b>Do not use Reject to move a slot.</b> <code>interview_confirm</code> has
+          <code>on_reject: end_declined</code> — rejecting the slot ends the candidate’s conversation run as
+          declined. There is no reschedule branch in v2 of the definition; get availability right before
+          approving. Also confirm the slot <em>before</em> recording feedback: the feedback endpoint only accepts
+          a scorecard while the run is waiting on <code>interview_feedback</code>, otherwise it returns
+          “this application is not waiting for interview feedback”.
+        </p></div>
+
+        <h2 id="offer">9. Move to offer</h2>
+        <p>
+          There are two entry points, and they are not equivalent. The hiring manager’s decision approval
+          drives the in-conversation path (<code>draft_offer → offer_approval → preboarding</code>). You can also
+          start a standalone offer from the application drawer with <code>Draft offer for approval</code> at
+          stages <b>Shortlisted</b>, <b>Contacted</b>, <b>Responded</b> or <b>Interview</b>; that starts
+          <code>offer_pipeline</code>, which ends at release and does not run preboarding.
+        </p>
+
+        <ol class="steps">
+          <li><b>Draft the offer</b> — from the drawer. CTC defaults to the candidate’s expected CTC; the offer agent writes fixed/variable breakup and the letter, sets the application to <b>Offer</b> and the offer to <b>pending_approval</b>.</li>
+          <li><b>Check the numbers on <code>/offers</code></b> — pipeline value, released, awaiting approval, declined; the table shows candidate, role, CTC, status, approval state and release time.</li>
+          <li><b>Route it to the approver</b> — <code>offer_approval</code> is decidable by <b>ta_lead</b> or <b>hiring_manager</b>, not by a recruiter-only account. With the demo identity you can approve it; otherwise use <code>Offer approvals →</code> to see the queue and ping the owner.</li>
+          <li><b>Approval releases the letter</b> — status <b>released</b>, the simulated email carries the letter text, and the release is audited with the approving user.</li>
+        </ol>
+
+        <figure class="annot">
+          <div class="shot">
+            <img src="../screenshots/offers.png" alt="Offers page with pipeline value, release counts and an offers table">
+            <span class="pin" aria-hidden="true" style="left:27.5%;top:25.5%">1</span>
+            <span class="pin" aria-hidden="true" style="left:92.5%;top:10%">2</span>
+            <span class="pin" aria-hidden="true" style="left:73.5%;top:46.5%">3</span>
+          </div>
+          <figcaption>
+            <b>① Pipeline value</b> — released plus awaiting approval, in ₹ lakh/crore formatting, not a forecast.
+            <b>② Offer approvals</b> — jumps to the gate queue; the page itself never approves.
+            <b>③ Approval column</b> — <code>approved</code> with status <code>released</code> means the letter left the system; a pending badge means no release yet.
+          </figcaption>
+        </figure>
+
+        <div class="callout ok"><span class="ic">✓</span><p>
+          <b>What happens next.</b> In the in-conversation path the preboarding agent runs after release:
+          checklist, documents request, joining instructions, then the application is marked <b>hired</b>.
+          When hires reach the requisition’s position count the requisition closes automatically and the
+          remaining applications are rejected with outcome <code>headcount_filled</code>.
+        </p></div>
+
+        <div class="callout bad"><span class="ic">×</span><p>
+          Releases are headcount-checked. If the requisition already has as many released offers as positions,
+          approval fails with “headcount filled — no positions remain to release this offer”. Close or raise the
+          requisition; do not draft a parallel offer.
+        </p></div>
+
+        <h2 id="role-boundaries">Role boundaries</h2>
+        <p>
+          The gate’s <code>required_role</code> is what the inbox displays; <code>APPROVAL_ROLES</code> in
+          <code>core/security.py</code> is what the API enforces. The second column is the truth.
+        </p>
+        <table>
+          <thead><tr><th>Gate</th><th>Who may decide</th><th>Recruiter-only account</th><th>On approve</th></tr></thead>
+          <tbody>
+            <tr><td><code>jd_approval</code></td><td>hiring_manager, ta_lead</td><td>Blocked — role warning shown</td><td>Run sources; status Sourcing</td></tr>
+            <tr><td><code>shortlist_approval</code></td><td>recruiter, ta_lead</td><td>Allowed, selection required</td><td>Selected → Shortlisted; outreach drafted</td></tr>
+            <tr><td><code>outreach_approval</code></td><td>recruiter, ta_lead</td><td>Allowed</td><td>Messages sent (simulated); conversations start</td></tr>
+            <tr><td><code>interview_confirm</code></td><td>recruiter, ta_lead</td><td>Allowed</td><td>Calendar event + invite; run waits for feedback</td></tr>
+            <tr><td><code>hiring_decision</code></td><td>hiring_manager, ta_lead</td><td>Blocked</td><td>Offer drafted → compensation gate</td></tr>
+            <tr><td><code>offer_approval</code></td><td>ta_lead, hiring_manager</td><td>Blocked</td><td>Letter released; preboarding if in-conversation</td></tr>
+          </tbody>
+        </table>
+        <p>
+          <code>platform_admin</code> bypasses the role check entirely. The demo identity holds it, which is why
+          nothing is greyed out for you and why a demo can mislead: test the role story with a second account
+          before claiming a boundary is enforced.
+        </p>
+
+        <h2 id="troubleshooting">Troubleshooting</h2>
+        <div class="callout bad"><span class="ic">×</span><p>
+          <b>First response:</b> refresh the requisition and check <code>/approvals</code> before assuming a failure.
+          Most “stuck” screens are a gate waiting on a human; a real failure shows a red run status and an error
+          kind in the Agent run tab.
+        </p></div>
+        <table>
+          <thead><tr><th>Symptom</th><th>Likely cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr><td><code>Launch pipeline</code> is missing</td><td>Status is no longer Draft</td><td>Open the Agent run tab — a run already exists. Only drafts launch.</td></tr>
+            <tr><td>Launch fails “requisition is …; only drafts can be launched”</td><td>Double click or stale tab</td><td>Refresh; the first run is authoritative.</td></tr>
+            <tr><td>Inbox shows nothing but the requirement is stuck</td><td>Gate escalated past its SLA and dropped out of the pending query</td><td>Check the requisition’s Approvals tab and the run events for <code>approval.escalated</code>. See the escalation note in the <a href="guides-manager.html">manager guide</a>.</td></tr>
+            <tr><td>Approve is disabled on the shortlist</td><td>Zero candidates ticked</td><td>Tick at least one; the gate requires a selection by design.</td></tr>
+            <tr><td>Every candidate scores in the 40s</td><td>Too many must-haves, or an experience band one level too high</td><td>Reject the JD gate with a note, or fix the brief and launch a new requisition. Do not hand-pick around a broken brief.</td></tr>
+            <tr><td>Sourced count stays 0</td><td>HN thread unreachable, or no rows in the CSV pool</td><td>Check <code>/sourcing</code> for the connector’s last error and last test; import a CSV with valid emails. The run shows a failed sourcing step, not an empty success.</td></tr>
+            <tr><td>“this application is not waiting for interview feedback”</td><td>Scorecard entered before the slot was confirmed, or the interview was cancelled/no-show</td><td>Confirm the <code>interview_confirm</code> gate first; feedback is rejected on cancelled and no-show interviews.</td></tr>
+            <tr><td>Reply buttons do nothing</td><td>No active outreach run for the application</td><td>The conversation may have ended (declined, expired, rejected) — check Conversations for a terminal state before re-sending anything.</td></tr>
+            <tr><td>Offer approval returns 403</td><td>Signed in with a recruiter-only account</td><td>Ask a ta_lead or hiring_manager to decide; <code>platform_admin</code> also passes.</td></tr>
+          </tbody>
+        </table>
+
+        <h2 id="checklist">Run checklist</h2>
+        <ul>
+          <li>Draft created with an explicit must-have list, correct band and notice preference.</li>
+          <li>JD gate approved (or rejected with a note that names the change).</li>
+          <li>Sourcing counts read per channel; review flags triaged in the drawer before shortlisting.</li>
+          <li>Shortlist selection deliberate — the default three are a convenience, not a recommendation.</li>
+          <li>Outreach drafts read before approval; approval is the send.</li>
+          <li>Slot confirmed before the scorecard is recorded; rejection notes say what to fix.</li>
+          <li>Offer approved by a role that holds <code>offer:approve</code>; headcount checked before drafting.</li>
+        </ul>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TalentOrigin — Documentation</title>
+  <link rel="stylesheet" href="assets/site.css">
+  <style>
+    .hero {
+      background: radial-gradient(900px 420px at 0% -20%, rgba(109,94,252,.22), transparent 60%),
+                  radial-gradient(700px 380px at 100% -10%, rgba(255,95,162,.16), transparent 55%),
+                  var(--panel);
+      border: 1px solid var(--line); border-radius: 22px; padding: 34px 34px 30px; margin-bottom: 26px;
+      box-shadow: var(--shadow);
+    }
+    .hero h1 { font-size: 46px; max-width: 780px; }
+    .hero .lede { max-width: 720px; }
+    .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+    .hero-actions a {
+      padding: 10px 16px; border-radius: 11px; font-weight: 650; font-size: 13.5px; text-decoration: none;
+      border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+    }
+    .hero-actions a.primary { background: linear-gradient(120deg,#5b4cf0,#b44be8); border: 0; color: #fff; }
+    .hero-actions a:hover { text-decoration: none; border-color: var(--accent); }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 24px 0 0; }
+    .stat { background: rgba(255,255,255,.55); border: 1px solid var(--line); border-radius: 14px; padding: 13px 15px; }
+    [data-theme="dark"] .stat { background: rgba(255,255,255,.03); }
+    .stat b { display: block; font-size: 26px; letter-spacing: -.04em; }
+    .stat span { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted-2); }
+    .paths { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 18px 0; }
+    .path { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+    .path h3 { margin: 6px 0 6px; }
+    .path ol { margin: 0; padding-left: 18px; font-size: 13px; }
+    .path li { margin: 4px 0; }
+    @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, 1fr); } .paths { grid-template-columns: 1fr; } .hero h1 { font-size: 34px; } }
+    @media (max-width: 560px) { .stats { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body data-page="index.html">
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="iconbtn menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb"></div>
+        <div class="top-actions">
+          <span class="badge ok">● live sourcing</span>
+          <button class="iconbtn" id="themeBtn" aria-label="Toggle theme">☾</button>
+        </div>
+      </header>
+
+      <article class="doc">
+        <section class="hero">
+          <div class="eyebrow">TalentOrigin · v0.2</div>
+          <h1>Agentic hiring, documented end to end.</h1>
+          <p class="lede">
+            Architecture, agent behaviour, orchestration contracts, workflows, integrations, API,
+            security and operating guides for the TalentOrigin hiring platform — written against the
+            code in <code>F:\workspace01\hiring_agents</code>.
+          </p>
+          <div class="hero-actions">
+            <a class="primary" href="architecture.html">Start with the architecture</a>
+            <a href="guides-recruiter.html">Recruiter guide</a>
+            <a href="api.html">API reference</a>
+            <a href="deployment.html">Deploy it</a>
+          </div>
+          <div class="stats">
+            <div class="stat"><b>13</b><span>agents</span></div>
+            <div class="stat"><b>4</b><span>workflows</span></div>
+            <div class="stat"><b>7</b><span>connectors</span></div>
+            <div class="stat"><b>70</b><span>backend tests</span></div>
+          </div>
+        </section>
+
+        <div class="callout info">
+          <span class="ic">i</span>
+          <p>
+            <b>What is live today.</b> Sourcing runs against the public Hacker News “Who wants to be
+            hired?” threads and your CSV talent pool. Naukri, LinkedIn and Indeed are implemented but
+            disabled until credentials exist. Email, WhatsApp and calendar are simulated; the LLM runs
+            in deterministic fake mode unless configured otherwise.
+          </p>
+        </div>
+
+        <h2 id="inside">What is inside</h2>
+        <div class="cards">
+          <a class="card" href="overview.html"><div class="k">Product</div><h4>What TalentOrigin is</h4><p>Problem, capabilities, personas, differentiators and current status.</p></a>
+          <a class="card" href="architecture.html"><div class="k">Architecture</div><h4>System architecture</h4><p>Context, containers, backend layers, request and agent execution paths.</p></a>
+          <a class="card" href="agents.html"><div class="k">Agentic AI</div><h4>Agents &amp; intelligence</h4><p>Every agent, deterministic scoring, evidence, LLM boundaries.</p></a>
+          <a class="card" href="orchestration.html"><div class="k">Engine</div><h4>Orchestration engine</h4><p>Durable runs, leases, retries, budgets, gates, signals, fanout/join.</p></a>
+          <a class="card" href="workflows.html"><div class="k">Pipelines</div><h4>Workflows &amp; lifecycle</h4><p>Requirement → sourcing → screening → outreach → offer → hire.</p></a>
+          <a class="card" href="sourcing.html"><div class="k">Integrations</div><h4>Sourcing &amp; connectors</h4><p>HN live, CSV pool, LinkedIn OAuth adapter, fail-closed partner boards.</p></a>
+          <a class="card" href="data-model.html"><div class="k">Data</div><h4>Data model &amp; ERD</h4><p>Entities, tenancy, encryption, identity resolution, retention.</p></a>
+          <a class="card" href="api.html"><div class="k">API</div><h4>API reference</h4><p>Auth, errors, requisitions, approvals, sourcing, pools, analytics.</p></a>
+          <a class="card" href="security.html"><div class="k">Trust</div><h4>Security &amp; compliance</h4><p>RBAC, HITL gates, audit, secrets, DPDP/GDPR gaps.</p></a>
+        </div>
+
+        <h2 id="paths">Choose a path</h2>
+        <div class="paths">
+          <div class="path">
+            <span class="badge violet">Engineer</span>
+            <h3>Understand the system</h3>
+            <ol>
+              <li><a href="architecture.html">Architecture</a></li>
+              <li><a href="orchestration.html">Orchestration engine</a></li>
+              <li><a href="agents.html">Agents</a></li>
+              <li><a href="data-model.html">Data model</a></li>
+              <li><a href="api.html">API</a></li>
+            </ol>
+          </div>
+          <div class="path">
+            <span class="badge ok">Operator</span>
+            <h3>Run hiring</h3>
+            <ol>
+              <li><a href="guides-recruiter.html">Recruiter guide</a></li>
+              <li><a href="guides-manager.html">Hiring manager guide</a></li>
+              <li><a href="sourcing.html">Connect a source</a></li>
+              <li><a href="troubleshooting.html">Troubleshooting</a></li>
+            </ol>
+          </div>
+          <div class="path">
+            <span class="badge warn">Deployer</span>
+            <h3>Ship it</h3>
+            <ol>
+              <li><a href="deployment.html">Deployment &amp; operations</a></li>
+              <li><a href="guides-admin.html">Admin guide</a></li>
+              <li><a href="security.html">Security checklist</a></li>
+              <li><a href="roadmap.html">Known gaps</a></li>
+            </ol>
+          </div>
+        </div>
+
+        <h2 id="screens">A quick look</h2>
+        <figure>
+          <div class="shot"><img src="../screenshots/dashboard-v3-light.png" alt="Talent Intelligence Hub dashboard with KPI cards, hiring velocity chart and gradient attention panel"></div>
+          <figcaption>Talent Intelligence Hub — live pipeline health, source mix and human approvals.</figcaption>
+        </figure>
+        <div class="shot-grid">
+          <figure>
+            <div class="shot"><img src="../screenshots/hn-live-pipeline.png" alt="Requisition sourced from Hacker News with shortlisted candidates"></div>
+            <figcaption>Live Hacker News sourcing feeding a real requisition.</figcaption>
+          </figure>
+          <figure>
+            <div class="shot"><img src="../screenshots/hiring-decision.png" alt="Hiring decision approval card with score bars"></div>
+            <figcaption>A human gate: hiring decision with interview scorecard.</figcaption>
+          </figure>
+        </div>
+
+        <h2 id="scope">Scope and honesty</h2>
+        <p>
+          These docs describe the code as it exists, including unfinished work. The platform is a strong
+          local demo and internal pilot: workflow engine, agent pipeline, approvals and audit are real,
+          while outbound messaging and partner sourcing remain simulated or disabled. Read
+          <a href="roadmap.html">Roadmap &amp; known gaps</a> before promising production SLAs.
+        </p>
+
+        <nav id="pager" class="pager"></nav>
+      </article>
+    </main>
+  </div>
+  <script src="assets/site.js"></script>
+</body>
+</html>
