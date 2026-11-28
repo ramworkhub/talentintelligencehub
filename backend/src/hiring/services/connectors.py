@@ -16,6 +16,7 @@ from hiring.integrations.catalog import catalog_items, get_entry, known_keys
 from hiring.integrations.factory import IntegrationRegistry
 from hiring.integrations.live import HttpSourceAdapter
 from hiring.integrations.ports import SearchQuery, SourceAdapter
+from hiring.integrations.providers.hackernews import HackerNewsSourceAdapter
 from hiring.integrations.providers.linkedin import LinkedInSourceAdapter, readiness_checks
 from hiring.integrations.providers.manual import ManualPoolAdapter
 from hiring.integrations.providers.sandbox import LinkedInSandboxAdapter
@@ -145,6 +146,8 @@ class ConnectorService:
                     self._secret(row, "access_token")
                     or (config.get("client_id") and self._secret(row, "client_secret"))
                 )
+        if row.key in ("hn", "manual"):
+            return True
         return bool(config.get("base_url") and self._api_key(row))
 
     def _adapter_for(self, row: SourceConnector, *, require_enabled: bool = True) -> SourceAdapter:
@@ -154,6 +157,8 @@ class ConnectorService:
             )
         config = row.config or {}
         mode = row.mode or "simulated"
+        if row.key == "hn":
+            return HackerNewsSourceAdapter()
         if row.key == "manual":
             from hiring.services.talent_pool import TalentPoolService
 
@@ -278,7 +283,21 @@ class ConnectorService:
             row = self._row(session, principal.org_id, key)
             config = dict(row.config or {})
             mode = mode_override if mode_override in _MODES else (row.mode or "simulated")
-            if key == "linkedin":
+            if key == "hn":
+                checks = [
+                    {"name": "mode", "status": "pass", "detail": "live public feed — no credentials"},
+                    {
+                        "name": "source",
+                        "status": "pass",
+                        "detail": "Hacker News 'Who wants to be hired?' via the public Algolia API",
+                    },
+                    {
+                        "name": "consent",
+                        "status": "warn",
+                        "detail": "profiles are self-posted; treat as public_post and honour opt-outs",
+                    },
+                ]
+            elif key == "linkedin":
                 checks = readiness_checks(
                     config=config,
                     mode=mode,

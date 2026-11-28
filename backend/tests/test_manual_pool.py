@@ -107,6 +107,7 @@ def test_drafts_are_scoped_and_searchable(container) -> None:
 
 
 def test_registry_builds_manual_adapter(container) -> None:
+    container.integrations.configure("manual", mode="simulated", config={}, enabled=True)
     adapter = container.integrations.source("manual")
     assert isinstance(adapter, ManualPoolAdapter)
     assert adapter.configured is True

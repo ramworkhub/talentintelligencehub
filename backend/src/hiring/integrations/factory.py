@@ -9,6 +9,7 @@ from hiring.integrations.catalog import known_keys as catalog_keys
 from hiring.integrations.llm import build_llm
 from hiring.integrations.live import HttpSourceAdapter, LiveCalendar, LiveMessaging
 from hiring.integrations.ports import CalendarPort, MessagingPort, SourceAdapter
+from hiring.integrations.providers.hackernews import HackerNewsSourceAdapter
 from hiring.integrations.providers.linkedin import LinkedInSourceAdapter
 from hiring.integrations.providers.manual import ManualPoolAdapter
 from hiring.integrations.providers.sandbox import LinkedInSandboxAdapter
@@ -36,6 +37,9 @@ class IntegrationRegistry:
         self._pool_loader = None
         self._sources: dict[str, SourceAdapter] = {}
         for key, cfg in settings.sourcing.connectors.items():
+            if not cfg.enabled:
+                self._disabled.add(key)
+                continue
             self._sources[key] = self._build_source(key, cfg.mode, {})
         self._messaging: dict[str, MessagingPort] = {
             "email": SimulatedMessaging("email", settings.simulation, cfg_from(settings, "email"))
@@ -57,6 +61,8 @@ class IntegrationRegistry:
     def _build_source(self, key: str, mode: str, config: dict[str, Any]) -> SourceAdapter:
         if key == "manual":
             return ManualPoolAdapter(loader=self._pool_loader)
+        if key == "hn":
+            return HackerNewsSourceAdapter()
         if key == "linkedin" and mode == "sandbox":
             return LinkedInSandboxAdapter(cost_per_profile=float(config.get("cost_per_profile") or 0))
         if key == "linkedin" and mode == "live":

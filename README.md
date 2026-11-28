@@ -128,6 +128,24 @@ Recorded sandbox fixtures, fail-closed errors). Put credentials in `backend/.env
 `GET /sourcing/connectors/linkedin/readiness` returns the go-live checklist. Full runbook:
 [`docs/linkedin-integration.md`](docs/linkedin-integration.md). Secrets never go in chat or git.
 
+### Live sourcing (default)
+
+- **Hacker News — “Who wants to be hired?”** — free, public, no credentials. The adapter reads the
+  monthly thread through the Algolia HN API, keeps top-level posts that follow the hiring template
+  and contain an email, and records `consent.basis=public_post` plus the comment URL.
+- **Manual / CSV** — your exported lists, encrypted at rest.
+- Naukri, LinkedIn and Indeed remain built but **disabled** until credentials exist. The synthetic
+  corpus is disabled for sourcing; it stays available for tests (`backend/tests`) and can be
+  re-enabled per connector in `config/app.yaml`.
+- Outbound email/WhatsApp and calendar are still simulated — no SMTP/Twilio/OAuth credentials are
+  configured, so outreach is recorded rather than delivered.
+
+```bash
+# what is running
+GET /api/v1/sourcing/connectors        # hn: live/enabled, partner boards: disabled
+POST /api/v1/sourcing/connectors/hn/test
+```
+
 ### Manual sourcing (no vendor credentials)
 
 There is no legitimate free API that returns candidate résumés — job-board feeds publish jobs, not
@@ -147,15 +165,15 @@ came from the uploaded pool (82.0 and 80.6).
 
 | Capability | In this build | Going live |
 |---|---|---|
-| Job boards (Naukri, LinkedIn, Indeed, referrals, internal pool) | `SimulatedSourceAdapter` over a seeded 160-profile corpus, with cross-channel duplicates | `SOURCING__NAUKRI__MODE=live` + partner credentials; same port, same contract tests |
+| Job boards | **Live by default:** Hacker News “Who wants to be hired?” via the free Algolia API + manual CSV pool. Naukri/LinkedIn/Indeed connectors are built but disabled until credentials exist. Simulated corpus remains for tests only. | Add partner base URL + credentials, test, activate |
 | Email / WhatsApp | `SimulatedMessaging` with delivery receipts and idempotent provider ids | SMTP / Twilio adapters behind `MessagingPort` |
 | Calendar | Simulated mutual-availability search + event creation | Google/Microsoft OAuth adapter behind `CalendarPort` |
 | LLM | `FakeLLM` — deterministic, free, offline | `llm.mode=openai` + `OPENAI_API_KEY` |
 | Resume parsing | Deterministic extractor over text (65 skills taxonomy, experience, education, notice) | OCR/PDF text extraction behind `ResumeTextExtractor` |
 | Everything else (orchestration, policy, approvals, audit, analytics) | Fully implemented | — |
 
-Live adapters **fail closed**: selecting `live` without credentials raises a configuration error, it
-never silently falls back to scraping.
+Live adapters **fail closed**: selecting `live` without credentials raises a configuration error; there is
+no scraping fallback and no silent switch to simulated data.
 
 ---
 

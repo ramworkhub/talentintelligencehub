@@ -27,6 +27,17 @@ def settings(tmp_path: Path) -> Settings:
         scheduler={"enabled": False, "threads": 1, "tick_seconds": 0.01, "batch_size": 20,
                    "lock_seconds": 30, "max_attempts": 3, "backoff_base_seconds": 0.01},
         llm={"mode": "fake"},
+        sourcing={
+            "default_limit": 40,
+            "connectors": {
+                **{
+                    key: {"display_name": key.title(), "mode": "simulated", "enabled": True, "quota_per_day": 1000}
+                    for key in ("internal", "naukri", "linkedin", "indeed", "referrals")
+                },
+                "hn": {"display_name": "HN", "mode": "live", "enabled": False},
+                "manual": {"display_name": "Manual", "mode": "simulated", "enabled": False},
+            },
+        },
     )
 
 

@@ -134,6 +134,21 @@ _REGION = ConnectorField(
 )
 
 CATALOG: dict[str, CatalogEntry] = {
+    "hn": CatalogEntry(
+        key="hn",
+        display_name="Hacker News — Who wants to be hired",
+        vendor="Y Combinator (Hacker News, public)",
+        access="public",
+        capabilities=("search",),
+        requires=(),
+        docs_url="https://news.ycombinator.com/",
+        notes=(
+            "Reads the monthly public 'Who wants to be hired?' thread through the Algolia HN API — "
+            "free, no credentials, no scraping. Only top-level posts with an email are imported; "
+            "each profile records consent basis public_post and links back to the comment."
+        ),
+        modes=("live",),
+    ),
     "manual": CatalogEntry(
         key="manual",
         display_name="Manual / CSV upload",

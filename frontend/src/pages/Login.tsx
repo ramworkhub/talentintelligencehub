@@ -53,7 +53,7 @@ export function Login() {
           <p className="hero-p">
             Specialised agents source, parse, match and screen — while every decision that carries
             legal or financial weight waits for a human. Durable workflow state, evidence-based
-            scoring, and a complete audit trail. Integrations run in simulation until you switch
+            scoring, and a complete audit trail. Sourcing runs live on public feeds and your CSV pool; partner boards switch on
             them on.
           </p>
 
@@ -74,7 +74,7 @@ export function Login() {
             </div>
             <div className="hero-cell">
               <div className="small muted-2">Sourcing</div>
-              <div style={{ fontWeight: 600, marginTop: 2 }}>6 channels, simulated</div>
+              <div style={{ fontWeight: 600, marginTop: 2 }}>Live sourcing · HN + CSV</div>
               <div className="tiny muted-2" style={{ marginTop: 4 }}>
                 CSV today · partner APIs by config
               </div>

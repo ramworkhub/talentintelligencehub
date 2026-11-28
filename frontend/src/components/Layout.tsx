@@ -175,8 +175,8 @@ export function Layout() {
             </button>
           </div>
           <div className="row small" style={{ padding: "10px 6px 8px" }}>
-            <span className="badge ok" title="External integrations are simulated">
-              <span className="pip" /> Simulated
+            <span className="badge ok" title="Hacker News and CSV sourcing are live; partner boards need credentials">
+              <span className="pip" /> Live sourcing
             </span>
             <span className="tiny muted-2 right nav-text">v0.2</span>
           </div>

@@ -37,6 +37,12 @@ sourcing:
   max_per_connector: 30
   dedupe_threshold: 0.92
   connectors:
+    hn:
+      display_name: "Hacker News — Who wants to be hired"
+      mode: "live"
+      enabled: true
+      cost_per_profile: 0.0
+      quota_per_day: 1000
     manual:
       display_name: "Manual / CSV upload"
       mode: "simulated"
@@ -46,31 +52,31 @@ sourcing:
     internal:
       display_name: "Internal ATS / Talent Pool"
       mode: "simulated"
-      enabled: true
+      enabled: false
       cost_per_profile: 0.0
       quota_per_day: 100000
     naukri:
       display_name: "Naukri"
       mode: "simulated"
-      enabled: true
+      enabled: false
       cost_per_profile: 0.35
       quota_per_day: 500
     linkedin:
       display_name: "LinkedIn Talent"
       mode: "simulated"
-      enabled: true
+      enabled: false
       cost_per_profile: 1.10
       quota_per_day: 200
     indeed:
       display_name: "Indeed"
       mode: "simulated"
-      enabled: true
+      enabled: false
       cost_per_profile: 0.15
       quota_per_day: 800
     referrals:
       display_name: "Employee Referrals"
       mode: "simulated"
-      enabled: true
+      enabled: false
       cost_per_profile: 0.0
       quota_per_day: 1000
 

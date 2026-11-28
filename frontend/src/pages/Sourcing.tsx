@@ -107,10 +107,10 @@ export function Sourcing() {
         <PageHeader
           eyebrow="Hiring"
           title="Job board integrations"
-          description="Every board starts simulated, so matching, quotas and spend are exercised end to end without a vendor contract. Going live needs partner access from the vendor, credentials, a connection test that passes, and then activation."
+          description="Live sourcing is on: Hacker News public hiring threads and your CSV pool feed the pipeline today. Partner boards stay disabled until credentials are added, tested and activated."
           actions={
             <div className="row wrap" style={{ gap: 8 }}>
-              <Badge tone="violet">simulated first</Badge>
+              <Badge tone="ok">live first</Badge>
               <button
                 className="btn sm ghost"
                 onClick={() => {
