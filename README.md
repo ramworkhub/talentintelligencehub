@@ -161,6 +161,36 @@ people. Until Naukri/LinkedIn partner access exists, upload an export instead:
 Verified end to end: 3 rows imported, `manual: 3` in the sourcing mix, both shortlist selections
 came from the uploaded pool (82.0 and 80.6).
 
+
+## Deploy on Streamlit Community Cloud
+
+Streamlit cannot serve the React SPA, so `streamlit_app.py` is a **Streamlit front end over the
+same live API** (it starts the FastAPI app in-process, with the scheduler, approvals and live HN
+sourcing). The React app in `frontend/` remains the full product UI.
+
+1. Push this repository to GitHub (public repo for the free Community Cloud tier).
+2. Go to <https://share.streamlit.io> → **New app** → pick the repo.
+3. Main file path: `streamlit_app.py`. Python: **3.12**.
+4. App **Settings → Secrets** and paste (see `.streamlit/secrets.toml.example`):
+
+   ```toml
+   SECURITY_JWT_SECRET = "<48 random chars>"
+   SECURITY_FIELD_KEY  = "<another 48 random chars>"
+   ACCESS_CODE         = "<code you share with reviewers>"
+   DEMO_EMAIL          = "ramworkhub@gmail.com"
+   DEMO_PASSWORD       = "change-this"
+   ```
+
+5. Deploy. First boot seeds the demo workspace and starts the API on a loopback port.
+
+**Streamlit Cloud caveats**
+- The filesystem is **ephemeral**: SQLite lives in `/tmp` and resets on reboot/redeploy. For anything
+  beyond a demo, set `DATABASE_URL` to a managed Postgres (add `psycopg[binary]` to
+  `requirements.txt`) and keep `SECURITY_*` stable in secrets.
+- The app URL is public: `ACCESS_CODE` gates the UI. Do not put real candidate PII in a public demo.
+- Email/WhatsApp/calendar remain simulated in this build; sourcing is live (HN + CSV).
+- Streamlit Cloud sleeps idle apps; the in-process scheduler resumes on wake.
+
 ## 3. What is real and what is simulated
 
 | Capability | In this build | Going live |
