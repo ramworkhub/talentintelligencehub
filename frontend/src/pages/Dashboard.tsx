@@ -94,7 +94,7 @@ export function Dashboard() {
       <div className="page-head">
         <div style={{ minWidth: 0 }}>
           <div className="page-eyebrow">Overview</div>
-          <h1 style={{ marginTop: 3 }}>Dashboard</h1>
+          <h1 style={{ marginTop: 3 }}>Talent Intelligence Hub</h1>
           <p className="page-sub">
             Good to see you, Ramkee. Here is where your hiring stands today — sourced, screened and
             waiting on a human.
@@ -209,7 +209,7 @@ export function Dashboard() {
         <Card
           className="spot-card"
           title={<span style={{ color: "#fff" }}>Needs attention</span>}
-          subtitle={<span style={{ color: "rgba(255,255,255,.75)" }}>{attention === 0 ? "Nothing blocking — agents are inside policy" : `${attention} items waiting on a human`}</span>}
+          subtitle={<span style={{ color: "rgba(255,255,255,.75)" }}>{attention === 0 ? "Nothing blocking — agents are inside policy" : `${attention} ${attention === 1 ? "item" : "items"} waiting on a human`}</span>}
           actions={<span className="spot-icon">{attention}</span>}
         >
           <Link className="spot-row" to="/approvals">

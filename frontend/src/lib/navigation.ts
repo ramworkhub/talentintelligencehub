@@ -12,7 +12,7 @@ export interface NavItem {
 export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Overview",
-    items: [{ to: "/", label: "Dashboard", icon: "dashboard", end: true }],
+    items: [{ to: "/", label: "Talent Intelligence Hub", icon: "dashboard", end: true }],
   },
   {
     label: "Hiring",
