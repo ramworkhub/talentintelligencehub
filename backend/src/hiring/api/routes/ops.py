@@ -85,6 +85,38 @@ def sourcing_catalog(
     return _connectors(container).catalog(principal)
 
 
+class PoolImportRequest(BaseModel):
+    rows: list[dict[str, Any]] = Field(default_factory=list)
+    source: str | None = Field(None, max_length=80)
+
+
+@router.get("/sourcing/pool", tags=["sourcing"])
+def talent_pool(
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    from hiring.services.talent_pool import TalentPoolService
+
+    return TalentPoolService(container.db, container.settings).summary(principal)
+
+
+@router.post("/sourcing/pool/import", tags=["sourcing"])
+def import_talent_pool(
+    payload: PoolImportRequest,
+    request: Request,
+    container: Container = Depends(container_dep),
+    principal: Principal = Depends(principal_dep),
+) -> dict[str, Any]:
+    from hiring.services.talent_pool import TalentPoolService
+
+    rows = payload.rows
+    if payload.source:
+        rows = [{**row, "source": row.get("source") or payload.source} for row in rows]
+    return TalentPoolService(container.db, container.settings).import_rows(
+        principal, rows, ip=_ip(request)
+    )
+
+
 @router.get("/sourcing/connectors", tags=["sourcing"])
 def list_connectors(
     container: Container = Depends(container_dep),

@@ -17,6 +17,7 @@ from hiring.integrations.factory import IntegrationRegistry
 from hiring.integrations.live import HttpSourceAdapter
 from hiring.integrations.ports import SearchQuery, SourceAdapter
 from hiring.integrations.providers.linkedin import LinkedInSourceAdapter, readiness_checks
+from hiring.integrations.providers.manual import ManualPoolAdapter
 from hiring.integrations.providers.sandbox import LinkedInSandboxAdapter
 from hiring.integrations.sim.adapters import SimulatedSourceAdapter
 from hiring.services import audit
@@ -153,6 +154,13 @@ class ConnectorService:
             )
         config = row.config or {}
         mode = row.mode or "simulated"
+        if row.key == "manual":
+            from hiring.services.talent_pool import TalentPoolService
+
+            return ManualPoolAdapter(
+                loader=TalentPoolService(self._db, self._settings).drafts_for,
+                cost_per_profile=float(row.cost_per_profile or 0),
+            )
         if row.key == "linkedin":
             if mode == "sandbox":
                 return LinkedInSandboxAdapter(cost_per_profile=float(row.cost_per_profile or 0))

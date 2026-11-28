@@ -38,9 +38,9 @@ export function Login() {
       <div className="login-left">
         <div>
           <div className="row" style={{ gap: 10 }}>
-            <div className="brand-mark">HA</div>
+            <div className="brand-mark">TO</div>
             <div>
-              <div className="brand-name">Hiring Agents</div>
+              <div className="brand-name">TalentOrigin</div>
               <div className="brand-sub">Agentic talent acquisition</div>
             </div>
           </div>

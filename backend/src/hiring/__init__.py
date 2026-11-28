@@ -1,1 +1,1 @@
-"""Hiring Agents."""
+"""TalentOrigin."""

@@ -33,6 +33,8 @@ Errors: RFC 9457 `application/problem+json` with `code`, `detail`, `trace_id`.
 | POST | `/workflows/runs/{id}/resume-budget` | sim:run | raise budget and resume |
 | GET | `/analytics/summary` | auth | funnel, agent metrics, audit feed |
 | GET | `/sourcing/catalog` | auth | vendor catalog: access model, required credential fields, docs |
+| GET | `/sourcing/pool` | candidate:read | manual talent pool count and latest rows |
+| POST | `/sourcing/pool/import` | requisition:update | import CSV rows (name, email, skills, domains, …) |
 | GET | `/sourcing/connectors/{key}/readiness` | requisition:read | static go-live checklist, failures, next actions (no network) |
 | GET | `/sourcing/connectors` | auth | connector state, config (masked), last test, spend |
 | PUT | `/sourcing/connectors/{key}` | requisition:update | mode, credentials (encrypted), quota, cost, enabled |

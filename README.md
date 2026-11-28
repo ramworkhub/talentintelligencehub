@@ -1,4 +1,4 @@
-# Hiring Agents — agentic talent acquisition
+# TalentOrigin — agentic talent acquisition
 
 An AI recruitment operating system: one requirement entered in the web app starts a governed,
 multi-agent pipeline that sources, parses, matches, screens, contacts, schedules and closes a hire —
@@ -127,6 +127,21 @@ Recorded sandbox fixtures, fail-closed errors). Put credentials in `backend/.env
 
 `GET /sourcing/connectors/linkedin/readiness` returns the go-live checklist. Full runbook:
 [`docs/linkedin-integration.md`](docs/linkedin-integration.md). Secrets never go in chat or git.
+
+### Manual sourcing (no vendor credentials)
+
+There is no legitimate free API that returns candidate résumés — job-board feeds publish jobs, not
+people. Until Naukri/LinkedIn partner access exists, upload an export instead:
+
+- **UI:** Job boards → *Manual sourcing — CSV upload* → pick a CSV with
+  `name,email,phone,location,title,employer,experience,notice_days,skills,domains,resume_text`.
+- **API:** `POST /sourcing/pool/import` with `{"rows": [...]}`; `GET /sourcing/pool` for the count.
+- **Pipeline:** the `manual` channel serves those rows to every requisition, so parse → match →
+  screen → shortlist runs unchanged. Emails are encrypted at rest; rows without a valid email are
+  skipped (outreach needs a contact channel).
+
+Verified end to end: 3 rows imported, `manual: 3` in the sourcing mix, both shortlist selections
+came from the uploaded pool (82.0 and 80.6).
 
 ## 3. What is real and what is simulated
 

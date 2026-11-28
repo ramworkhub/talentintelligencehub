@@ -10,6 +10,7 @@ from hiring.integrations.llm import build_llm
 from hiring.integrations.live import HttpSourceAdapter, LiveCalendar, LiveMessaging
 from hiring.integrations.ports import CalendarPort, MessagingPort, SourceAdapter
 from hiring.integrations.providers.linkedin import LinkedInSourceAdapter
+from hiring.integrations.providers.manual import ManualPoolAdapter
 from hiring.integrations.providers.sandbox import LinkedInSandboxAdapter
 from hiring.integrations.sim.adapters import SimulatedCalendar, SimulatedMessaging, SimulatedSourceAdapter
 
@@ -32,6 +33,7 @@ class IntegrationRegistry:
         self._flags = flags
         self._known: set[str] = set(settings.sourcing.connectors) | set(catalog_keys())
         self._disabled: set[str] = set()
+        self._pool_loader = None
         self._sources: dict[str, SourceAdapter] = {}
         for key, cfg in settings.sourcing.connectors.items():
             self._sources[key] = self._build_source(key, cfg.mode, {})
@@ -46,7 +48,15 @@ class IntegrationRegistry:
         self._calendar: CalendarPort = SimulatedCalendar(settings.simulation)
         self._llm = build_llm(settings.llm)
 
+    def set_pool_loader(self, loader: Any) -> None:
+        """Inject the manual-pool query used by the `manual` adapter."""
+        self._pool_loader = loader
+        if "manual" in self._sources:
+            self._sources["manual"] = ManualPoolAdapter(loader=loader)
+
     def _build_source(self, key: str, mode: str, config: dict[str, Any]) -> SourceAdapter:
+        if key == "manual":
+            return ManualPoolAdapter(loader=self._pool_loader)
         if key == "linkedin" and mode == "sandbox":
             return LinkedInSandboxAdapter(cost_per_profile=float(config.get("cost_per_profile") or 0))
         if key == "linkedin" and mode == "live":

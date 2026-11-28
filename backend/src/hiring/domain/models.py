@@ -450,3 +450,26 @@ class ToolInvocation(Base):
     response: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+class TalentPoolEntry(Base, TimestampMixin):
+    """A manually sourced row (CSV paste/upload). Consumed by the `manual` source adapter."""
+
+    __tablename__ = "talent_pool_entries"
+    __table_args__ = (Index("ix_pool_org_email", "org_id", "email_hash"),)
+
+    id: Mapped[str] = _id("pool")
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    full_name: Mapped[str] = mapped_column(String(160))
+    email_enc: Mapped[str] = mapped_column(Text)
+    email_hash: Mapped[str] = mapped_column(String(64), index=True)
+    phone_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    location: Mapped[str] = mapped_column(String(120), default="")
+    current_title: Mapped[str] = mapped_column(String(160), default="")
+    current_employer: Mapped[str] = mapped_column(String(160), default="")
+    total_experience: Mapped[float] = mapped_column(Float, default=0)
+    notice_days: Mapped[int] = mapped_column(Integer, default=30)
+    skills: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    domains: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    resume_text: Mapped[str] = mapped_column(Text, default="")
+    source_label: Mapped[str] = mapped_column(String(80), default="csv_upload")
+    created_by: Mapped[str | None] = mapped_column(String(40), nullable=True)

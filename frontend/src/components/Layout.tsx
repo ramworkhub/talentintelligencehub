@@ -96,9 +96,9 @@ export function Layout() {
       <aside className="sidebar">
         <div className="sidebar-top">
           <Link to="/" className="brand" style={{ padding: 0 }}>
-            <div className="brand-mark">HA</div>
+            <div className="brand-mark">TO</div>
             <div className="brand-copy">
-              <div className="brand-name">Hiring Agents</div>
+              <div className="brand-name">TalentOrigin</div>
               <div className="brand-sub">Talent OS</div>
             </div>
           </Link>

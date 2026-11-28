@@ -590,6 +590,15 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
+  talentPool: () =>
+    request<{ total: number; items: { id: string; name: string; title: string; location: string }[]; note: string }>(
+      "/sourcing/pool",
+    ),
+  importTalentPool: (rows: Record<string, string>[]) =>
+    request<{ imported: number; updated: number; skipped: number; pool_size: number }>("/sourcing/pool/import", {
+      method: "POST",
+      body: JSON.stringify({ rows }),
+    }),
   connectorReadiness: (key: string, mode?: string) =>
     request<ConnectorReadiness>(
       `/sourcing/connectors/${key}/readiness${mode ? `?mode=${encodeURIComponent(mode)}` : ""}`,

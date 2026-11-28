@@ -25,7 +25,7 @@ CONFIG_DIR = Path(__import__("os").environ.get("APP_CONFIG_DIR", ROOT_DIR / "con
 
 
 class AppInfo(BaseModel):
-    name: str = "Hiring Agents"
+    name: str = "TalentOrigin"
     env: Literal["dev", "test", "staging", "prod"] = "dev"
     debug: bool = False
     api_prefix: str = "/api/v1"

@@ -21,7 +21,7 @@ def settings(tmp_path: Path) -> Settings:
     reset_settings_cache()
     reset_flags_cache()
     return Settings(
-        app={"env": "test", "name": "Hiring Agents"},
+        app={"env": "test", "name": "TalentOrigin"},
         database={"url": f"sqlite:///{(tmp_path / 'test.db').as_posix()}", "echo": False},
         simulation={"enabled": True, "seed": 7, "latency_ms": (0, 0), "failure_rate": 0.0},
         scheduler={"enabled": False, "threads": 1, "tick_seconds": 0.01, "batch_size": 20,

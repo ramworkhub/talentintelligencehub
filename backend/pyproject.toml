@@ -1,5 +1,5 @@
 [project]
-name = "hiring-agents"
+name = "talentorigin"
 version = "0.1.0"
 description = "Agentic talent acquisition platform"
 requires-python = ">=3.12"

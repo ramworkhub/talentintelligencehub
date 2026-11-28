@@ -36,6 +36,9 @@ def build_container(
     policies = PolicyEngine.load(flags)
     definitions = DefinitionRegistry()
     integrations = IntegrationRegistry(settings, flags)
+    from hiring.services.talent_pool import TalentPoolService
+
+    integrations.set_pool_loader(lambda query: TalentPoolService(db, settings).drafts_for(query))
     clock = build_clock(settings.simulation)
     orchestrator = Orchestrator(
         db=db,

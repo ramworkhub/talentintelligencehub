@@ -134,6 +134,22 @@ _REGION = ConnectorField(
 )
 
 CATALOG: dict[str, CatalogEntry] = {
+    "manual": CatalogEntry(
+        key="manual",
+        display_name="Manual / CSV upload",
+        vendor="Your own list",
+        access="internal",
+        capabilities=("search",),
+        requires=(),
+        docs_url="",
+        notes=(
+            "Paste or upload a CSV exported from anywhere (Naukri/LinkedIn exports, referrals, "
+            "agency shortlists). Rows are stored encrypted, scoped to your organisation, and the "
+            "manual channel makes them searchable by every requisition — no credentials, no "
+            "scraping. This is the fallback while official Naukri/LinkedIn access is pending."
+        ),
+        modes=("simulated",),
+    ),
     "naukri": CatalogEntry(
         key="naukri",
         display_name="Naukri",

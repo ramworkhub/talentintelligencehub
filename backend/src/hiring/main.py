@@ -38,7 +38,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.app.env)
     app = FastAPI(
-        title="Hiring Agents API",
+        title="TalentOrigin API",
         version="0.1.0",
         description="Agentic talent acquisition platform — simulated integrations, durable orchestration.",
         lifespan=lifespan,

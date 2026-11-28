@@ -55,7 +55,7 @@ def test_catalog_shape_is_documented_and_honest(client: TestClient) -> None:
     items = {item["key"]: item for item in response.json()["items"]}
 
     assert set(items) == set(known_keys())
-    assert set(items) == {"naukri", "linkedin", "indeed", "internal", "referrals"}
+    assert set(items) == {"naukri", "linkedin", "indeed", "internal", "referrals", "manual"}
 
     for item in items.values():
         assert item["display_name"] and item["vendor"]

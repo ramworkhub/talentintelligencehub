@@ -6,6 +6,7 @@ import { Badge, Card, Loading, Progress, Spinner, useToast } from "../components
 import { EmptyState, PageHeader, StatCard } from "../components/PageKit";
 import { Icon } from "../components/Icon";
 import { ConnectorWizard } from "../components/ConnectorWizard";
+import { ManualImportCard } from "../components/ManualImportCard";
 import "./sourcing.css";
 
 function usd(value: number): string {
@@ -166,6 +167,8 @@ export function Sourcing() {
                 </div>
               </div>
             )}
+
+            <ManualImportCard />
 
             {items.length === 0 ? (
               <Card title="No connectors">

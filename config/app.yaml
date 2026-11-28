@@ -1,6 +1,6 @@
 # Layered application configuration. Resolution: this file -> APP__* env vars -> .env (dev only).
 app:
-  name: "Hiring Agents"
+  name: "TalentOrigin"
   env: "dev"                 # dev | test | staging | prod
   debug: true
   api_prefix: "/api/v1"
@@ -37,6 +37,12 @@ sourcing:
   max_per_connector: 30
   dedupe_threshold: 0.92
   connectors:
+    manual:
+      display_name: "Manual / CSV upload"
+      mode: "simulated"
+      enabled: true
+      cost_per_profile: 0.0
+      quota_per_day: 100000
     internal:
       display_name: "Internal ATS / Talent Pool"
       mode: "simulated"
